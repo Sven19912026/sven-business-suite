@@ -11,6 +11,8 @@ import FormatBoldIcon from '@mui/icons-material/FormatBold'
 import FormatItalicIcon from '@mui/icons-material/FormatItalic'
 import FormatUnderlinedIcon from '@mui/icons-material/FormatUnderlined'
 import FormatColorTextIcon from '@mui/icons-material/FormatColorText'
+import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted'
+import FormatListNumberedIcon from '@mui/icons-material/FormatListNumbered'
 
 import {
   enthaeltRichTextHtml,
@@ -35,7 +37,7 @@ function editorHtml(value) {
     : textZuRichTextHtml(htmlEntitaetenDekodieren(rohwert))
 }
 
-export function RichTextEditor({ label, value, onChange, minHeight = 120 }) {
+export function RichTextEditor({ label, value, onChange, minHeight = 120, listen = false }) {
   const editorRef = useRef(null)
   const auswahlRef = useRef(null)
   const letzteInterneAenderungRef = useRef(null)
@@ -122,11 +124,8 @@ export function RichTextEditor({ label, value, onChange, minHeight = 120 }) {
       <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
         <Stack
           direction="row"
-          alignItems="center"
-          gap={0.25}
-          flexWrap="wrap"
           useFlexGap
-          sx={{ px: 0.75, py: 0.5, borderBottom: 1, borderColor: 'divider', bgcolor: 'action.hover' }}
+          sx={{ alignItems: 'center', gap: 0.25, flexWrap: 'wrap', px: 0.75, py: 0.5, borderBottom: 1, borderColor: 'divider', bgcolor: 'action.hover' }}
         >
           <Tooltip title="Fett">
             <IconButton size="small" onMouseDown={toolbarMaus} onClick={() => formatieren('bold')} aria-label="Fett">
@@ -143,6 +142,10 @@ export function RichTextEditor({ label, value, onChange, minHeight = 120 }) {
               <FormatUnderlinedIcon fontSize="small" />
             </IconButton>
           </Tooltip>
+          {listen && <>
+            <Tooltip title="Aufzählung"><IconButton size="small" onMouseDown={toolbarMaus} onClick={() => formatieren('insertUnorderedList')} aria-label="Aufzählung"><FormatListBulletedIcon fontSize="small" /></IconButton></Tooltip>
+            <Tooltip title="Nummerierte Liste"><IconButton size="small" onMouseDown={toolbarMaus} onClick={() => formatieren('insertOrderedList')} aria-label="Nummerierte Liste"><FormatListNumberedIcon fontSize="small" /></IconButton></Tooltip>
+          </>}
           <Tooltip title="Schriftfarbe auswählen">
             <Box
               component="label"
