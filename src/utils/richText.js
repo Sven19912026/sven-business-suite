@@ -8,6 +8,9 @@ const ERLAUBTE_TAGS = new Set([
   'DIV',
   'P',
   'BR',
+  'UL',
+  'OL',
+  'LI',
 ])
 
 const KOMPLETT_ENTFERNEN = new Set([
@@ -128,7 +131,7 @@ export function richTextToPlainText(value) {
 
   const dokument = new DOMParser().parseFromString(sanitizeRichText(rohwert), 'text/html')
   dokument.body.querySelectorAll('br').forEach((element) => element.replaceWith('\n'))
-  dokument.body.querySelectorAll('p, div').forEach((element) => element.append('\n'))
+  dokument.body.querySelectorAll('p, div, li').forEach((element) => element.append('\n'))
   return (dokument.body.textContent || '')
     .replace(/\u00a0/g, ' ')
     .replace(/[ \t]+\n/g, '\n')
