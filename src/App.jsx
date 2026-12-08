@@ -67,6 +67,7 @@ import Aufgaben from './pages/Aufgaben'
 import CRM from './pages/CRM'
 import FirebaseMonitor from './pages/FirebaseMonitor'
 import Mitarbeiter from './pages/Mitarbeiter'
+import NotizenIdeen from './components/NotizenIdeen'
 import Verhandlungen from './pages/Verhandlungen'
 import VerhandlungenWettbewerb from './pages/VerhandlungenWettbewerb'
 
@@ -800,6 +801,8 @@ function Dashboard({ user, openPage }) {
       </Paper>
 
       <WorkAreas data={data} counts={counts} openPage={openPage} />
+
+      <NotizenIdeen user={user} />
 
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', xl: 'minmax(0, 1.45fr) minmax(340px, .55fr)' }, gap: 2.25 }}>
         <Paper elevation={0} sx={{ p: { xs: 2.5, md: 3 }, border: '1px solid #e4e9f1' }}>
