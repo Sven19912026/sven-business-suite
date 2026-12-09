@@ -39,10 +39,7 @@ function Notizbuch({ user }) {
   const [loeschen, setLoeschen] = useState(null)
   const [aufgabe, setAufgabe] = useState(null)
   const [gezogen, setGezogen] = useState(null)
-  const schluessel = `suite-notizen-ansicht:${user.uid}`
-  const [offen, setOffen] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(schluessel)) || {} } catch { return {} }
-  })
+  const [offen, setOffen] = useState({ gesamtZu: true })
 
   useEffect(() => onSnapshot(query(collection(db, SAMMLUNG), where('userId', '==', user.uid)), (snapshot) => {
     setDaten(snapshot.docs.map((item) => ({ ...item.data(), id: item.id })))
@@ -55,7 +52,6 @@ function Notizbuch({ user }) {
   function umklappen(id) {
     const neu = { ...offen, [id]: !offen[id] }
     setOffen(neu)
-    try { localStorage.setItem(schluessel, JSON.stringify(neu)) } catch { /* Ansicht bleibt für diese Sitzung erhalten. */ }
   }
 
   async function speichern(aktion) {

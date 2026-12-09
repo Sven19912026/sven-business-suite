@@ -68,11 +68,12 @@ import CRM from './pages/CRM'
 import FirebaseMonitor from './pages/FirebaseMonitor'
 import Mitarbeiter from './pages/Mitarbeiter'
 import NotizenIdeen from './components/NotizenIdeen'
+import KompaktAbschnitt from './components/KompaktAbschnitt'
 import Verhandlungen from './pages/Verhandlungen'
 import VerhandlungenWettbewerb from './pages/VerhandlungenWettbewerb'
 
-const drawerWidth = 288
-const headerHeight = 76
+const drawerWidth = 252
+const headerHeight = 64
 
 function createAppTheme(mode) {
   const dark = mode === 'dark'
@@ -104,14 +105,16 @@ function createAppTheme(mode) {
       warning: { main: dark ? '#f0b45d' : '#c77a12' },
       error: { main: dark ? '#ff8585' : '#d14343' },
     },
-    shape: { borderRadius: 16 },
+    spacing: 6.5,
+    shape: { borderRadius: 10 },
     typography: {
+      fontSize: 13,
       fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
       h2: { fontWeight: 850, letterSpacing: '-0.055em' },
       h3: { fontWeight: 850, letterSpacing: '-0.045em' },
-      h4: { fontWeight: 820, letterSpacing: '-0.035em' },
+      h4: { fontSize: '1.7rem', fontWeight: 820, letterSpacing: '-0.035em' },
       h5: { fontWeight: 800, letterSpacing: '-0.025em' },
-      h6: { fontWeight: 780, letterSpacing: '-0.015em' },
+      h6: { fontSize: '1.08rem', fontWeight: 780, letterSpacing: '-0.015em' },
       button: { textTransform: 'none', fontWeight: 750 },
       overline: { fontWeight: 800, letterSpacing: '0.12em' },
     },
@@ -138,10 +141,12 @@ function createAppTheme(mode) {
         },
       },
       MuiButton: {
+        defaultProps: { size: 'small' },
         styleOverrides: {
           root: {
-            minHeight: 42,
-            borderRadius: 12,
+            minHeight: 36,
+            borderRadius: 8,
+            '@media (pointer: coarse)': { minHeight: 40 },
             boxShadow: 'none',
           },
           contained: {
@@ -160,6 +165,10 @@ function createAppTheme(mode) {
           },
         },
       },
+      MuiTextField: { defaultProps: { size: 'small' } },
+      MuiIconButton: { defaultProps: { size: 'small' }, styleOverrides: { root: { '@media (pointer: coarse)': { minWidth: 36, minHeight: 36 } } } },
+      MuiTable: { defaultProps: { size: 'small' } },
+      MuiList: { defaultProps: { dense: true } },
       MuiDialog: {
         styleOverrides: {
           paper: { borderRadius: 20 },
@@ -377,7 +386,7 @@ function Login() {
       >
         <Box sx={{ position: 'absolute', inset: 0, opacity: 0.55, backgroundImage: 'radial-gradient(circle at 16% 18%, rgba(255,255,255,.18) 0, transparent 24%), radial-gradient(circle at 86% 78%, rgba(87,153,255,.34) 0, transparent 30%)' }} />
         <Box sx={{ position: 'absolute', width: 460, height: 460, border: '80px solid rgba(255,255,255,.045)', borderRadius: '50%', right: -170, top: -175 }} />
-        <Stack direction="row" alignItems="center" spacing={1.5} sx={{ position: 'relative' }}>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", ...({ position: 'relative' }) }}>
           <Box sx={{ width: 48, height: 48, borderRadius: 3.5, display: 'grid', placeItems: 'center', bgcolor: 'rgba(255,255,255,.13)', border: '1px solid rgba(255,255,255,.2)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.12)' }}>
             <ShieldRoundedIcon />
           </Box>
@@ -401,7 +410,7 @@ function Login() {
           </Typography>
           <Stack direction="row" spacing={2} sx={{ mt: 4.5 }}>
             {['Firebase-Synchronisierung', 'Responsive Oberfläche', 'Zentrale Module'].map((label) => (
-              <Stack key={label} direction="row" spacing={0.8} alignItems="center">
+              <Stack key={label} direction="row" spacing={0.8} sx={{ alignItems: "center" }}>
                 <CheckCircleRoundedIcon sx={{ fontSize: 18, color: '#9fc1ff' }} />
                 <Typography variant="body2" sx={{ opacity: 0.82 }}>{label}</Typography>
               </Stack>
@@ -415,12 +424,12 @@ function Login() {
       </Box>
 
       <Box sx={{ display: 'grid', placeItems: 'center', px: { xs: 2, sm: 4, lg: 6 }, py: 5, position: 'relative' }}>
-        <Stack direction="row" alignItems="center" spacing={1.2} sx={{ position: 'absolute', top: 24, left: 24, display: { lg: 'none' } }}>
+        <Stack direction="row" spacing={1.2} sx={{ alignItems: "center", ...({ position: 'absolute', top: 24, left: 24, display: { lg: 'none' } }) }}>
           <Box sx={{ width: 40, height: 40, borderRadius: 3, display: 'grid', placeItems: 'center', color: 'white', bgcolor: 'primary.main' }}>
             <ShieldRoundedIcon fontSize="small" />
           </Box>
           <Box>
-            <Typography fontWeight={850} lineHeight={1.1}>Sven Business Suite</Typography>
+            <Typography lineHeight={1.1} sx={{ fontWeight: 850 }}>Sven Business Suite</Typography>
             <Typography variant="caption" color="text.secondary">Version 5.5.0</Typography>
           </Box>
         </Stack>
@@ -471,7 +480,7 @@ function Login() {
             <Button type="submit" variant="contained" size="large" disabled={loading} sx={{ minHeight: 54 }}>
               {loading ? <CircularProgress size={24} color="inherit" /> : 'Sicher anmelden'}
             </Button>
-            <Stack direction="row" spacing={1} alignItems="center" justifyContent="center">
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "center" }}>
               <ShieldRoundedIcon sx={{ fontSize: 17, color: 'text.secondary' }} />
               <Typography variant="caption" color="text.secondary">Zugriff ausschließlich für autorisierte Benutzer</Typography>
             </Stack>
@@ -581,11 +590,11 @@ function WorkAreas({ data, counts, openPage }) {
                 },
               }}
             >
-              <Stack direction="row" alignItems="flex-start" justifyContent="space-between" spacing={2}>
+              <Stack direction="row" spacing={2} sx={{ alignItems: "flex-start", justifyContent: "space-between" }}>
                 <Box sx={{ width: 48, height: 48, borderRadius: 3, display: 'grid', placeItems: 'center', color: item.accent, bgcolor: item.soft }}>
                   <Icon />
                 </Box>
-                <Stack direction="row" spacing={0.6} alignItems="baseline">
+                <Stack direction="row" spacing={0.6} sx={{ alignItems: "baseline" }}>
                   {sourceStatus === 'loading' ? (
                     <Skeleton width={34} />
                   ) : (
@@ -597,8 +606,8 @@ function WorkAreas({ data, counts, openPage }) {
               <Typography variant="overline" sx={{ mt: 2.2, color: item.accent }}>{item.eyebrow}</Typography>
               <Typography variant="h6" sx={{ mt: -0.15 }}>{item.title}</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.7, lineHeight: 1.6, flexGrow: 1 }}>{item.description}</Typography>
-              <Stack direction="row" spacing={0.7} alignItems="center" sx={{ mt: 2, color: item.accent }}>
-                <Typography variant="body2" fontWeight={800}>Öffnen</Typography>
+              <Stack direction="row" spacing={0.7} sx={{ alignItems: "center", ...({ mt: 2, color: item.accent }) }}>
+                <Typography variant="body2" sx={{ fontWeight: 800 }}>Öffnen</Typography>
                 <ArrowForwardRoundedIcon sx={{ fontSize: 18 }} />
               </Stack>
             </Paper>
@@ -618,7 +627,7 @@ function Dashboard({ user, openPage }) {
   const employees = data.employees.items
 
   const openTasks = useMemo(
-    () => tasks.filter((item) => !item.erledigt && item.status !== 'Erledigt'),
+    () => tasks.filter((item) => !item.quarantaene && !item.erledigt && item.status !== 'Erledigt'),
     [tasks],
   )
   const activeNegotiations = useMemo(
@@ -663,8 +672,8 @@ function Dashboard({ user, openPage }) {
         sx={{
           position: 'relative',
           overflow: 'hidden',
-          p: { xs: 3, sm: 4, lg: 4.5 },
-          minHeight: { lg: 270 },
+          p: { xs: 2, sm: 2.5, lg: 3 },
+          minHeight: { lg: 190 },
           color: 'white',
           background: 'linear-gradient(125deg, #102858 0%, #1e4bb8 58%, #3674ed 100%)',
           boxShadow: '0 20px 48px rgba(31, 78, 184, .24)',
@@ -676,7 +685,7 @@ function Dashboard({ user, openPage }) {
 
         <Box sx={{ position: 'relative', display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 320px' }, gap: 4, alignItems: 'center' }}>
           <Box sx={{ maxWidth: 760 }}>
-            <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center", ...({ mb: 1.5 }) }}>
               <Chip size="small" label="BUSINESS SUITE 5.5.0" sx={{ color: '#dbe8ff', bgcolor: 'rgba(255,255,255,.12)', border: '1px solid rgba(255,255,255,.14)' }} />
               <Typography variant="caption" sx={{ opacity: 0.68 }}>{formatDate(today, { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}</Typography>
             </Stack>
@@ -788,10 +797,10 @@ function Dashboard({ user, openPage }) {
 </Box>
  
               <Divider sx={{ borderColor: 'rgba(255,255,255,.12)' }} />
-              <Stack direction="row" spacing={1} alignItems="center">
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                 <CloudDoneRoundedIcon sx={{ color: '#9edbc8' }} />
                 <Box>
-                  <Typography fontWeight={800}>Synchronisiert</Typography>
+                  <Typography sx={{ fontWeight: 800 }}>Synchronisiert</Typography>
                   <Typography variant="caption" sx={{ opacity: 0.65 }}>Firebase ist verbunden</Typography>
                 </Box>
               </Stack>
@@ -804,9 +813,10 @@ function Dashboard({ user, openPage }) {
 
       <NotizenIdeen user={user} />
 
+      <KompaktAbschnitt titel="Nächste Aufgaben & Systemstatus" anzahl={focusTasks.length}>
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', xl: 'minmax(0, 1.45fr) minmax(340px, .55fr)' }, gap: 2.25 }}>
         <Paper elevation={0} sx={{ p: { xs: 2.5, md: 3 }, border: '1px solid #e4e9f1' }}>
-          <Stack direction="row" alignItems="flex-start" justifyContent="space-between" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{ alignItems: "flex-start", justifyContent: "space-between" }}>
             <Box>
               <Typography variant="h6">Nächste Aufgaben</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.4 }}>Offene Aufgaben mit dem nächsten Fälligkeitstermin.</Typography>
@@ -824,7 +834,7 @@ function Dashboard({ user, openPage }) {
             {data.tasks.status === 'ready' && focusTasks.length === 0 && (
               <Box sx={{ py: 5, textAlign: 'center', border: '1px dashed #dce3ed', borderRadius: 3, bgcolor: '#fafbfd' }}>
                 <CheckCircleRoundedIcon sx={{ fontSize: 38, color: 'success.main' }} />
-                <Typography fontWeight={800} sx={{ mt: 1 }}>Keine terminierten offenen Aufgaben</Typography>
+                <Typography sx={{ fontWeight: 800, ...({ mt: 1 }) }}>Keine terminierten offenen Aufgaben</Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Der aktuelle Aufgabenstand ist aufgeräumt.</Typography>
               </Box>
             )}
@@ -835,15 +845,13 @@ function Dashboard({ user, openPage }) {
                     key={task.id}
                     direction={{ xs: 'column', sm: 'row' }}
                     spacing={1.5}
-                    alignItems={{ sm: 'center' }}
                     onClick={() => openPage('Aufgaben')}
-                    sx={{ py: 1.55, cursor: 'pointer', borderRadius: 2, px: 1, mx: -1, '&:hover': { bgcolor: '#f7f9fc' } }}
-                  >
+                   sx={{ alignItems: { sm: 'center' }, ...({ py: 1.55, cursor: 'pointer', borderRadius: 2, px: 1, mx: -1, '&:hover': { bgcolor: '#f7f9fc' } }) }}>
                     <Box sx={{ width: 38, height: 38, flexShrink: 0, borderRadius: 2.5, display: 'grid', placeItems: 'center', bgcolor: task.faelligAm < today ? '#fff0ed' : '#edf3ff', color: task.faelligAm < today ? 'error.main' : 'primary.main' }}>
                       {task.faelligAm < today ? <WarningAmberRoundedIcon fontSize="small" /> : <TaskAltRoundedIcon fontSize="small" />}
                     </Box>
                     <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                      <Typography fontWeight={780} noWrap>{task.titel || 'Aufgabe ohne Titel'}</Typography>
+                      <Typography noWrap sx={{ fontWeight: 780 }}>{task.titel || 'Aufgabe ohne Titel'}</Typography>
                       <Typography variant="body2" color="text.secondary" noWrap>
                         {task.bereich === 'privat' ? 'Privat' : 'Arbeit'} · {categoryNames[task.kategorieId] || 'Allgemein'}{task.verantwortlich ? ` · ${task.verantwortlich}` : ''}
                       </Typography>
@@ -860,25 +868,26 @@ function Dashboard({ user, openPage }) {
           <Typography variant="h6">Systemstatus</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.4 }}>Konto und Datensynchronisierung.</Typography>
           <Stack spacing={2.2} sx={{ mt: 2.5 }}>
-            <Stack direction="row" spacing={1.4} alignItems="center">
+            <Stack direction="row" spacing={1.4} sx={{ alignItems: "center" }}>
               <Avatar sx={{ width: 46, height: 46, bgcolor: 'primary.light', color: 'primary.main', fontWeight: 850 }}>{initialsFor(user)}</Avatar>
               <Box sx={{ minWidth: 0 }}>
-                <Typography fontWeight={800}>{displayNameFor(user)}</Typography>
+                <Typography sx={{ fontWeight: 800 }}>{displayNameFor(user)}</Typography>
                 <Typography variant="body2" color="text.secondary" noWrap>{user.email}</Typography>
               </Box>
             </Stack>
             <Divider />
-            <Stack direction="row" spacing={1.3} alignItems="center">
+            <Stack direction="row" spacing={1.3} sx={{ alignItems: "center" }}>
               <Box sx={{ width: 38, height: 38, borderRadius: 2.5, display: 'grid', placeItems: 'center', bgcolor: '#eaf8f3', color: 'success.main' }}><CloudDoneRoundedIcon fontSize="small" /></Box>
-              <Box><Typography fontWeight={780}>Firebase aktiv</Typography><Typography variant="body2" color="text.secondary">Daten werden online gespeichert</Typography></Box>
+              <Box><Typography sx={{ fontWeight: 780 }}>Firebase aktiv</Typography><Typography variant="body2" color="text.secondary">Daten werden online gespeichert</Typography></Box>
             </Stack>
-            <Stack direction="row" spacing={1.3} alignItems="center">
+            <Stack direction="row" spacing={1.3} sx={{ alignItems: "center" }}>
               <Box sx={{ width: 38, height: 38, borderRadius: 2.5, display: 'grid', placeItems: 'center', bgcolor: '#eef3ff', color: 'primary.main' }}><GroupsRoundedIcon fontSize="small" /></Box>
-              <Box><Typography fontWeight={780}>{data.employees.status === 'ready' ? activeEmployees.length : '–'} Mitarbeiter</Typography><Typography variant="body2" color="text.secondary">Aktive Datensätze im Modul</Typography></Box>
+              <Box><Typography sx={{ fontWeight: 780 }}>{data.employees.status === 'ready' ? activeEmployees.length : '–'} Mitarbeiter</Typography><Typography variant="body2" color="text.secondary">Aktive Datensätze im Modul</Typography></Box>
             </Stack>
           </Stack>
         </Paper>
       </Box>
+      </KompaktAbschnitt>
 
     </Stack>
   )
@@ -936,12 +945,12 @@ function NavigationContent({ page, setPage, user, logout, closeMobile, mobile = 
   return (
     <Stack sx={{ height: '100%', bgcolor: 'background.paper' }}>
       <Box sx={{ px: 2.4, py: 2.25, minHeight: headerHeight, display: 'flex', alignItems: 'center' }}>
-        <Stack direction="row" spacing={1.25} alignItems="center" sx={{ flexGrow: 1, minWidth: 0 }}>
+        <Stack direction="row" spacing={1.25} sx={{ alignItems: "center", ...({ flexGrow: 1, minWidth: 0 }) }}>
           <Box sx={{ width: 43, height: 43, flexShrink: 0, borderRadius: 3, display: 'grid', placeItems: 'center', color: 'white', background: 'linear-gradient(145deg,#173c8d,#2d67e4)', boxShadow: '0 8px 18px rgba(36,87,214,.22)' }}>
             <ShieldRoundedIcon />
           </Box>
           <Box sx={{ minWidth: 0 }}>
-            <Typography fontWeight={880} lineHeight={1.1} noWrap>Sven Business</Typography>
+            <Typography lineHeight={1.1} noWrap sx={{ fontWeight: 880 }}>Sven Business</Typography>
             <Typography variant="caption" color="text.secondary" sx={{ letterSpacing: '.08em' }}>SUITE 5.5.0</Typography>
           </Box>
         </Stack>
@@ -996,10 +1005,10 @@ function NavigationContent({ page, setPage, user, logout, closeMobile, mobile = 
 
       <Box sx={{ px: 2, pb: 1.5 }}>
         <Paper elevation={0} sx={{ p: 1.4, border: '1px solid', borderColor: 'divider', bgcolor: 'background.default' }}>
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
             <Box sx={{ width: 34, height: 34, borderRadius: 2.3, display: 'grid', placeItems: 'center', bgcolor: '#e9f8f2', color: 'success.main' }}><CloudDoneRoundedIcon sx={{ fontSize: 19 }} /></Box>
             <Box>
-              <Typography variant="body2" fontWeight={800}>Synchronisierung aktiv</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 800 }}>Synchronisierung aktiv</Typography>
               <Typography variant="caption" color="text.secondary">Firebase verbunden</Typography>
             </Box>
           </Stack>
@@ -1008,11 +1017,11 @@ function NavigationContent({ page, setPage, user, logout, closeMobile, mobile = 
 
       <Divider />
       <Box sx={{ p: 1.75 }}>
-        <Stack direction="row" spacing={1.15} alignItems="center">
+        <Stack direction="row" spacing={1.15} sx={{ alignItems: "center" }}>
           <Avatar sx={{ width: 41, height: 41, bgcolor: 'primary.light', color: 'primary.main', fontWeight: 850 }}>{initialsFor(user)}</Avatar>
           <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-            <Typography variant="body2" fontWeight={820} noWrap>{displayNameFor(user)}</Typography>
-            <Typography variant="caption" color="text.secondary" noWrap display="block">{user?.email}</Typography>
+            <Typography variant="body2" noWrap sx={{ fontWeight: 820 }}>{displayNameFor(user)}</Typography>
+            <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>{user?.email}</Typography>
           </Box>
           <Tooltip title="Abmelden">
             <IconButton onClick={logout} size="small" aria-label="Abmelden"><LogoutRoundedIcon fontSize="small" /></IconButton>
@@ -1058,7 +1067,7 @@ function FixedHeader({ page, user, openMobileNavigation, logout, colorMode, togg
           <Typography variant="h6" noWrap sx={{ fontSize: { xs: '1rem', sm: '1.18rem' } }}>{current.title}</Typography>
         </Box>
 
-        <Stack direction="row" spacing={{ xs: 0.5, sm: 1.2 }} alignItems="center">
+        <Stack direction="row" spacing={{ xs: 0.5, sm: 1.2 }} sx={{ alignItems: "center" }}>
           <Chip
             icon={<CloudDoneRoundedIcon />}
             label="Online"
@@ -1217,8 +1226,8 @@ function AuthenticatedArea({ user, colorMode, toggleColorMode }) {
             mx: 'auto',
             px: page === 'Verhandlungen'
               ? { xs: 1.25, sm: 2, lg: 2.25 }
-              : { xs: 1.75, sm: 3, lg: 4 },
-            py: { xs: 2, sm: 3, lg: 3.5 },
+              : { xs: 1.25, sm: 2, lg: 2.5 },
+            py: { xs: 1.5, sm: 2, lg: 2.5 },
             pb: { xs: 11, md: 4 },
           }}
         >
@@ -1241,7 +1250,7 @@ function AuthenticatedArea({ user, colorMode, toggleColorMode }) {
 function LoadingScreen() {
   return (
     <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', bgcolor: 'background.default' }}>
-      <Stack spacing={2} alignItems="center">
+      <Stack spacing={2} sx={{ alignItems: "center" }}>
         <Box sx={{ width: 56, height: 56, borderRadius: 4, display: 'grid', placeItems: 'center', color: 'white', bgcolor: 'primary.main', boxShadow: '0 14px 30px rgba(36,87,214,.25)' }}>
           <ShieldRoundedIcon />
         </Box>

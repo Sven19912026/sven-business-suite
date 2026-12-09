@@ -1123,8 +1123,8 @@ export default function Verhandlungen({
     useState(false);
   const [verhandlungsGruppenAufgeklappt, setVerhandlungsGruppenAufgeklappt] =
     useState({
-      Offen: true,
-      "In Verhandlung": true,
+      Offen: false,
+      "In Verhandlung": false,
       Abgeschlossen: false,
     });
 
@@ -1157,7 +1157,7 @@ export default function Verhandlungen({
   const [fahrzeugBearbeitungsId, setFahrzeugBearbeitungsId] = useState(null);
   const [fahrzeugSuche, setFahrzeugSuche] = useState("");
   const [fahrzeugStatusWirdGespeichert, setFahrzeugStatusWirdGespeichert] = useState("");
-  const [fahrzeugOffenAufgeklappt, setFahrzeugOffenAufgeklappt] = useState(true);
+  const [fahrzeugOffenAufgeklappt, setFahrzeugOffenAufgeklappt] = useState(false);
   const [fahrzeugArchivAufgeklappt, setFahrzeugArchivAufgeklappt] = useState(false);
 
   useEffect(() => {
@@ -2892,7 +2892,7 @@ export default function Verhandlungen({
                 <Accordion
                   key={gruppe.status}
                   disableGutters
-                  expanded={verhandlungsGruppenAufgeklappt[gruppe.status] !== false}
+                  expanded={verhandlungsGruppenAufgeklappt[gruppe.status] === true}
                   onChange={(_, aufgeklappt) =>
                     verhandlungsGruppeSetzen(gruppe.status, aufgeklappt)
                   }

@@ -961,7 +961,7 @@ export default function Vertraege() {
         )}
 
         {lieferantenGruppen.map(({ lieferant, vertraege: gruppenVertraege }) => {
-          const istOffen = offeneLieferanten[lieferant.id] !== false
+          const istOffen = offeneLieferanten[lieferant.id] === true
           return (
             <Paper key={lieferant.id} variant="outlined" sx={{ overflow: 'hidden' }}>
               <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1} sx={{ p: 2, bgcolor: 'action.hover' }}>

@@ -40,6 +40,12 @@ import AssignmentIcon from '@mui/icons-material/Assignment'
 import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined'
 import WorkIcon from '@mui/icons-material/Work'
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator'
+import DriveFileMoveIcon from '@mui/icons-material/DriveFileMove'
+import RestoreIcon from '@mui/icons-material/Restore'
+import AufgabenPlanung from '../components/AufgabenPlanung'
+import KompaktAbschnitt from '../components/KompaktAbschnitt'
+import TagesplanAbschnitte from '../components/TagesplanAbschnitte'
+import { isoWoche, planungVerschieben } from '../utils/aufgabenPlanung'
 import {
   collection,
   doc,
@@ -71,6 +77,7 @@ const LEERE_AUFGABE = {
   status: 'Offen',
   faelligAm: '',
   planungsart: 'tag',
+  quarantaene: false,
   kalenderwoche: '',
   kalenderjahr: '',
   wiederholung: 'Keine',
@@ -189,12 +196,12 @@ function tagesablaufSeitenNormalisieren(data) {
 
 function Kennzahl({ icon, label, wert }) {
   return (
-    <Paper variant="outlined" sx={{ p: 2.25 }}>
-      <Stack direction="row" spacing={1.5} alignItems="center">
-        {icon}
+    <Paper variant="outlined" sx={{ p: 1.25 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={0.75} sx={{ alignItems: 'center', justifyContent: 'center' }}>
+        <Box sx={{ display: { xs: 'none', sm: 'block' } }}>{icon}</Box>
         <Box>
-          <Typography variant="h5" fontWeight={900}>{wert}</Typography>
-          <Typography variant="body2" color="text.secondary">{label}</Typography>
+          <Typography variant="h5" sx={{ fontWeight: 900 }}>{wert}</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', fontSize: { xs: '0.72rem', sm: '0.8rem' } }}>{label}</Typography>
         </Box>
       </Stack>
     </Paper>
@@ -214,7 +221,7 @@ export default function Aufgaben() {
   const [sortierung, setSortierung] = useState('Fälligkeit')
   const [kalenderMonat, setKalenderMonat] = useState(() => heuteIso().slice(0, 7))
   const [kalenderTag, setKalenderTag] = useState('')
-  const [rueckmeldungsUebersichtOffen, setRueckmeldungsUebersichtOffen] = useState(true)
+  const [rueckmeldungsUebersichtOffen, setRueckmeldungsUebersichtOffen] = useState(false)
   const [heute, setHeute] = useState(() => heuteIso())
   const [bereich, setBereich] = useState(() => {
     const aktuelleUserId = auth.currentUser?.uid
@@ -232,41 +239,15 @@ export default function Aufgaben() {
   const [kategorieId, setKategorieId] = useState(null)
   const [kategorieName, setKategorieName] = useState('')
   const [kategorieBereich, setKategorieBereich] = useState('arbeit')
+  const [kategorieParentId, setKategorieParentId] = useState('')
+  const [verschiebenForm, setVerschiebenForm] = useState(null)
 
   const [loeschKategorie, setLoeschKategorie] = useState(null)
   const [loeschBestaetigung, setLoeschBestaetigung] = useState('')
-  const [verschiebeAufgaben, setVerschiebeAufgaben] = useState(true)
+  const [verschiebeAufgaben, setVerschiebeAufgaben] = useState(false)
   const [speichert, setSpeichert] = useState(false)
-  const [erledigteOffen, setErledigteOffen] = useState(true)
+  const [erledigteOffen, setErledigteOffen] = useState(false)
   const [offeneAufgaben, setOffeneAufgaben] = useState({})
-  const [offeneDatumsGruppen, setOffeneDatumsGruppen] = useState(() => {
-    const aktuelleUserId = auth.currentUser?.uid
-    if (!aktuelleUserId) return {}
-
-    try {
-      const gespeichert = JSON.parse(
-        localStorage.getItem(`sven-suite-aufgaben-datumsgruppen-${aktuelleUserId}`) || '{}',
-      )
-      return gespeichert && typeof gespeichert === 'object' ? gespeichert : {}
-    } catch (error) {
-      console.warn('Gespeicherter Datumsgruppen-Zustand konnte nicht gelesen werden.', error)
-      return {}
-    }
-  })
-  const [offeneRueckmeldungsGruppen, setOffeneRueckmeldungsGruppen] = useState(() => {
-    const aktuelleUserId = auth.currentUser?.uid
-    if (!aktuelleUserId) return {}
-
-    try {
-      const gespeichert = JSON.parse(
-        localStorage.getItem(`sven-suite-aufgaben-rueckmeldungsgruppen-${aktuelleUserId}`) || '{}',
-      )
-      return gespeichert && typeof gespeichert === 'object' ? gespeichert : {}
-    } catch (error) {
-      console.warn('Gespeicherter Rückmeldungsgruppen-Zustand konnte nicht gelesen werden.', error)
-      return {}
-    }
-  })
   const [manuelleSortierung, setManuelleSortierung] = useState(() => {
     const aktuelleUserId = auth.currentUser?.uid
     if (!aktuelleUserId) return false
@@ -277,7 +258,6 @@ export default function Aufgaben() {
   const [gezogeneUnteraufgabe, setGezogeneUnteraufgabe] = useState({ aufgabeId: '', unteraufgabeId: '' })
   const [dragUeberUnteraufgabeId, setDragUeberUnteraufgabeId] = useState('')
   const [sortierungSpeichert, setSortierungSpeichert] = useState(false)
-  const [datumSpeichertId, setDatumSpeichertId] = useState('')
   const [unteraufgabeEingaben, setUnteraufgabeEingaben] = useState({})
   const [unteraufgabeNotizEingaben, setUnteraufgabeNotizEingaben] = useState({})
   const [unteraufgabeNotizEntwuerfe, setUnteraufgabeNotizEntwuerfe] = useState({})
@@ -286,6 +266,8 @@ export default function Aufgaben() {
   const [tagesablaufDatum, setTagesablaufDatum] = useState(() => heuteIso())
   const [tagesablaufSeiten, setTagesablaufSeiten] = useState([''])
   const [tagesablaufEntwuerfe, setTagesablaufEntwuerfe] = useState([''])
+  const [tagesablaufAbschnitte, setTagesablaufAbschnitte] = useState([])
+  const [tagesablaufAbschnittEntwuerfe, setTagesablaufAbschnittEntwuerfe] = useState([])
   const [tagesablaufSeite, setTagesablaufSeite] = useState(0)
   const [tagesablaufOffen, setTagesablaufOffen] = useState(false)
   const [tagesablaufGeladen, setTagesablaufGeladen] = useState(false)
@@ -356,6 +338,7 @@ export default function Aufgaben() {
 
     const zuUebertragen = aufgaben.filter((aufgabe) => (
       aufgabe.offeneRueckmeldung === true
+      && aufgabe.quarantaene !== true
       && aufgabe.erledigt !== true
       && Boolean(aufgabe.faelligAm)
       && aufgabe.faelligAm < heute
@@ -398,6 +381,11 @@ export default function Aufgaben() {
           : ['']
         setTagesablaufSeiten(seiten)
         setTagesablaufEntwuerfe(seiten)
+        const abschnitte = Array.isArray(snapshot.data()?.abschnitte)
+          ? snapshot.data().abschnitte.map((item, index) => ({ id: String(item.id || `abschnitt-${index}`), titel: String(item.titel || ''), inhalt: String(item.inhalt || '') }))
+          : []
+        setTagesablaufAbschnitte(abschnitte)
+        setTagesablaufAbschnittEntwuerfe(abschnitte)
         setTagesablaufSeite((aktuelleSeite) => Math.min(aktuelleSeite, seiten.length - 1))
         setTagesablaufGeladen(true)
       },
@@ -492,20 +480,20 @@ export default function Aufgaben() {
       }
     })
 
-    return [...eindeutigeKategorien.values()]
-      .sort((a, b) => String(a.name).localeCompare(String(b.name), 'de'))
+    const alle = [...eindeutigeKategorien.values()].sort((a, b) => String(a.name).localeCompare(String(b.name), 'de'))
+    const wurzeln = alle.filter((item) => !item.parentId || !alle.some((parent) => parent.id === item.parentId))
+    const geordnet = wurzeln.flatMap((item) => [item, ...alle.filter((kind) => kind.parentId === item.id)])
+    return [...geordnet, ...alle.filter((item) => !geordnet.some((eintrag) => eintrag.id === item.id))]
   }, [bereichKategorien, bereich, user?.uid])
   const standardKategorie = bereichKategorien.find((item) => item.id === `allgemein-${user?.uid}-${bereich}`)
     || bereichKategorien.find((item) => String(item.name || '').trim().toLocaleLowerCase('de-DE') === STANDARD_KATEGORIE.toLocaleLowerCase('de-DE'))
-  const offeneDatumsGruppenSchluessel = user ? `sven-suite-aufgaben-datumsgruppen-${user.uid}` : ''
-  const offeneRueckmeldungsGruppenSchluessel = user ? `sven-suite-aufgaben-rueckmeldungsgruppen-${user.uid}` : ''
   const manuelleSortierungSchluessel = user ? `sven-suite-aufgaben-manuell-${user.uid}` : ''
   const bereichSchluessel = user ? `sven-suite-aufgaben-bereich-${user.uid}` : ''
   const bereichName = bereich === 'privat' ? 'Privat' : 'Arbeit'
-  const tagesablaufInhalt = tagesablaufSeiten[tagesablaufSeite] || ''
   const tagesablaufEntwurf = tagesablaufEntwuerfe[tagesablaufSeite] || ''
   const tagesablaufSeitenAnzahl = tagesablaufEntwuerfe.length
   const tagesablaufHatAenderungen = JSON.stringify(tagesablaufEntwuerfe) !== JSON.stringify(tagesablaufSeiten)
+    || JSON.stringify(tagesablaufAbschnittEntwuerfe) !== JSON.stringify(tagesablaufAbschnitte)
 
   function tagesablaufEntwurfAktualisieren(inhalt) {
     setTagesablaufEntwuerfe((vorher) => vorher.map((seite, index) => (
@@ -529,15 +517,15 @@ export default function Aufgaben() {
   )
 
   const kennzahlen = useMemo(() => ({
-    offen: bereichAufgaben.filter((a) => !a.erledigt).length,
-    heute: bereichAufgaben.filter((a) => !a.erledigt && a.faelligAm === heute).length,
-    ueberfaellig: bereichAufgaben.filter((a) => !a.erledigt && a.faelligAm && a.faelligAm < heute).length,
+    offen: bereichAufgaben.filter((a) => !a.erledigt && !a.quarantaene).length,
+    heute: bereichAufgaben.filter((a) => !a.erledigt && !a.quarantaene && a.faelligAm === heute).length,
+    ueberfaellig: bereichAufgaben.filter((a) => !a.erledigt && !a.quarantaene && a.faelligAm && a.faelligAm < heute).length,
     erledigt: bereichAufgaben.filter((a) => a.erledigt).length,
   }), [bereichAufgaben, heute])
 
 
   const letzteErledigte = useMemo(() => [...bereichAufgaben]
-    .filter((aufgabe) => aufgabe.erledigt)
+    .filter((aufgabe) => aufgabe.erledigt && !aufgabe.quarantaene)
     .sort((a, b) => {
       const aZeit = a.erledigtAm?.seconds || a.aktualisiertAm?.seconds || 0
       const bZeit = b.erledigtAm?.seconds || b.aktualisiertAm?.seconds || 0
@@ -549,7 +537,7 @@ export default function Aufgaben() {
     const term = suche.trim().toLowerCase()
     return bereichAufgaben
       .filter((item) => filterStatus === 'Alle' || (filterStatus === 'Erledigt' ? item.erledigt : !item.erledigt))
-      .filter((item) => filterKategorie === 'Alle' || item.kategorieId === filterKategorie)
+      .filter((item) => filterKategorie === 'Alle' || item.kategorieId === filterKategorie || kategorien.some((kategorie) => kategorie.id === item.kategorieId && kategorie.parentId === filterKategorie))
       .filter((item) => {
         if (!term) return true
         const unteraufgabenText = unteraufgabenNormalisieren(item.unteraufgaben)
@@ -564,12 +552,12 @@ export default function Aufgaben() {
           unteraufgabenText,
         ].some((wert) => String(wert || '').toLowerCase().includes(term))
       })
-  }, [bereichAufgaben, filterKategorie, filterStatus, suche])
+  }, [bereichAufgaben, filterKategorie, filterStatus, suche, kategorien])
 
   const kalenderAnzahlen = useMemo(() => {
     const anzahl = {}
     gefilterteAufgaben.forEach((aufgabe) => {
-      if (aufgabe.planungsart !== 'kw' && aufgabe.faelligAm) anzahl[aufgabe.faelligAm] = (anzahl[aufgabe.faelligAm] || 0) + 1
+      if (!aufgabe.quarantaene && aufgabe.planungsart !== 'kw' && aufgabe.faelligAm) anzahl[aufgabe.faelligAm] = (anzahl[aufgabe.faelligAm] || 0) + 1
     })
     return anzahl
   }, [gefilterteAufgaben])
@@ -611,40 +599,52 @@ export default function Aufgaben() {
           return String(a.titel).localeCompare(String(b.titel), 'de')
         })
 
-      const datumsGruppenMap = new Map()
-      gruppenAufgaben.forEach((aufgabe) => {
-        const datum = planungsSchluessel(aufgabe)
-        const istUeberfaellig = Boolean(aufgabe.planungsart !== 'kw' && !aufgabe.erledigt && datum && datum < heute)
-        const schluessel = istUeberfaellig ? 'ueberfaellig' : (datum || 'ohne-faelligkeit')
-        if (!datumsGruppenMap.has(schluessel)) {
-          datumsGruppenMap.set(schluessel, {
-            id: `prioritaet-${prioritaet.toLowerCase()}-datum-${schluessel}`,
-            datum: istUeberfaellig ? '' : datum,
-            istUeberfaelligGruppe: istUeberfaellig,
-            aufgaben: [],
-          })
-        }
-        datumsGruppenMap.get(schluessel).aufgaben.push(aufgabe)
-      })
-
-      const datumsGruppen = [...datumsGruppenMap.values()].sort((a, b) => {
-        if (a.istUeberfaelligGruppe && !b.istUeberfaelligGruppe) return -1
-        if (!a.istUeberfaelligGruppe && b.istUeberfaelligGruppe) return 1
-        if (!a.datum && !b.datum) return 0
-        if (!a.datum) return 1
-        if (!b.datum) return -1
-        return a.datum.localeCompare(b.datum)
-      })
-
-      return {
-        id: `prioritaet-${prioritaet.toLowerCase()}`,
-        prioritaet,
-        name: `Priorität ${prioritaet}`,
-        aufgaben: gruppenAufgaben,
-        datumsGruppen,
-      }
+      return { id: `prioritaet-${prioritaet.toLowerCase()}`, prioritaet, name: `Priorität ${prioritaet}`, aufgaben: gruppenAufgaben }
     })
-    .filter((gruppe) => gruppe.aufgaben.length > 0), [gefilterteAufgaben, heute, manuelleSortierung, sortierung])
+    .filter((gruppe) => gruppe.aufgaben.length > 0), [gefilterteAufgaben, manuelleSortierung, sortierung])
+
+  const sortiertePlanAufgaben = prioritaetsGruppen.flatMap((gruppe) => gruppe.aufgaben)
+
+  function verschiebenOeffnen(aufgabe) {
+    setFehler('')
+    const kw = isoWoche(heute)
+    setVerschiebenForm({ id: aufgabe.id, titel: aufgabe.titel, kategorieId: aufgabe.kategorieId,
+      art: aufgabe.quarantaene ? 'zurueck' : aufgabe.planungsart === 'kw' ? 'kw' : aufgabe.faelligAm ? 'tag' : 'ohne',
+      datum: aufgabe.faelligAm || heute, jahr: aufgabe.kalenderjahr || kw.jahr, woche: aufgabe.kalenderwoche || kw.woche })
+  }
+
+  async function aufgabePlanungAendern(aufgabe, ziel) {
+    if (!user || speichert || sortierungSpeichert || !aufgabe || aufgabe.bereich !== bereich) return
+    if (ziel.art === 'kw' && !kwGueltig(Number(ziel.jahr), Number(ziel.woche))) {
+      setFehler('Bitte eine gültige ISO-Kalenderwoche und ein gültiges Jahr wählen.'); return
+    }
+    if (ziel.art === 'tag' && !/^\d{4}-\d{2}-\d{2}$/.test(ziel.datum || '')) {
+      setFehler('Bitte ein Datum wählen.'); return
+    }
+    if (ziel.kategorieId && !bereichKategorien.some((item) => item.id === ziel.kategorieId)) {
+      setFehler('Bitte eine Kategorie aus diesem Bereich wählen.'); return
+    }
+    setSpeichert(true)
+    setFehler('')
+    try {
+      await updateDoc(doc(db, 'suiteAufgaben', aufgabe.id), {
+        ...planungVerschieben(aufgabe, ziel),
+        ...(ziel.kategorieId ? { kategorieId: ziel.kategorieId } : {}),
+        aktualisiertAm: serverTimestamp(),
+      })
+      setVerschiebenForm(null)
+    } catch (error) {
+      console.error(error)
+      setFehler('Aufgabe konnte nicht verschoben werden. Die bisherige Planung bleibt erhalten.')
+    } finally { setSpeichert(false); dragBeenden() }
+  }
+
+  function planungAblegen(event, ziel) {
+    if (event.dataTransfer.types.includes('application/x-sven-unteraufgabe')) return
+    const id = event.dataTransfer.getData('text/plain') || gezogeneAufgabeId
+    const aufgabe = aufgaben.find((item) => item.id === id)
+    if (aufgabe) aufgabePlanungAendern(aufgabe, ziel)
+  }
 
   function bereichWechseln(_event, neuerBereich) {
     if (!neuerBereich) return
@@ -656,6 +656,8 @@ export default function Aufgaben() {
     setTagesablaufGeladen(false)
     setTagesablaufSeiten([''])
     setTagesablaufEntwuerfe([''])
+    setTagesablaufAbschnitte([])
+    setTagesablaufAbschnittEntwuerfe([])
     setTagesablaufSeite(0)
     setBereich(neuerBereich)
     setFilterKategorie('Alle')
@@ -672,6 +674,8 @@ export default function Aufgaben() {
     setTagesablaufGeladen(false)
     setTagesablaufSeiten([''])
     setTagesablaufEntwuerfe([''])
+    setTagesablaufAbschnitte([])
+    setTagesablaufAbschnittEntwuerfe([])
     setTagesablaufSeite(0)
     setTagesablaufDatum(neuesDatum)
   }
@@ -686,6 +690,7 @@ export default function Aufgaben() {
         .slice(0, MAX_TAGESABLAUF_SEITEN)
         .map((inhalt) => cleanRichTextForStorage(inhalt))
       if (!seiten.length) seiten.push('')
+      const abschnitte = tagesablaufAbschnittEntwuerfe.map((item) => ({ id: item.id, titel: item.titel.trim(), inhalt: cleanRichTextForStorage(item.inhalt) }))
 
       await setDoc(
         doc(
@@ -700,12 +705,15 @@ export default function Aufgaben() {
           inhalt: seiten[0] || '',
           seiten,
           seitenAnzahl: seiten.length,
+          abschnitte,
           aktualisiertAm: serverTimestamp(),
         },
         { merge: true },
       )
       setTagesablaufSeiten(seiten)
       setTagesablaufEntwuerfe(seiten)
+      setTagesablaufAbschnitte(abschnitte)
+      setTagesablaufAbschnittEntwuerfe(abschnitte)
     } catch (error) {
       console.error(error)
       setFehler('Tagesablauf konnte nicht gespeichert werden.')
@@ -714,42 +722,8 @@ export default function Aufgaben() {
     }
   }
 
-  const kalenderListenGruppen = [
-    { art: 'tag', name: kalenderTag ? datumsGruppeFormatieren(kalenderTag) : '', passt: (aufgabe) => kalenderTag && aufgabe.planungsart !== 'kw' && aufgabe.faelligAm === kalenderTag },
-    { art: 'ueberfaellig', name: 'Überfällige Aufgaben', passt: (aufgabe) => aufgabe.planungsart !== 'kw' && !aufgabe.erledigt && aufgabe.faelligAm && aufgabe.faelligAm < heute && aufgabe.faelligAm !== kalenderTag },
-    { art: 'kw', name: 'Kalenderwochen', passt: (aufgabe) => aufgabe.planungsart === 'kw' },
-    { art: 'ohne', name: 'Ohne Fälligkeitsdatum', passt: (aufgabe) => aufgabe.planungsart !== 'kw' && !aufgabe.faelligAm },
-  ].flatMap((abschnitt) => prioritaetsGruppen.map((gruppe) => {
-    const passendeAufgaben = gruppe.aufgaben.filter(abschnitt.passt)
-    return {
-      ...gruppe,
-      id: `${abschnitt.art}-${gruppe.id}`,
-      name: `${abschnitt.name} · ${gruppe.name}`,
-      aufgaben: passendeAufgaben,
-      datumsGruppen: gruppe.datumsGruppen.map((datum) => ({
-        ...datum,
-        id: `${abschnitt.art}-${datum.id}`,
-        datum: abschnitt.art === 'tag' ? kalenderTag : datum.datum,
-        istUeberfaelligGruppe: abschnitt.art === 'tag' ? false : datum.istUeberfaelligGruppe,
-        aufgaben: datum.aufgaben.filter(abschnitt.passt),
-      })).filter((datum) => datum.aufgaben.length),
-    }
-  }).filter((gruppe) => gruppe.aufgaben.length))
-
-  const kalenderDatumsGruppen = useMemo(() => {
-    const gruppen = new Map()
-    kalenderListenGruppen.forEach((gruppe) => gruppe.datumsGruppen.forEach((datum) => {
-      const art = datum.istUeberfaelligGruppe ? 'ueberfaellig' : datum.datum.startsWith('KW:') ? 'kw' : datum.datum ? 'tag' : 'ohne'
-      const id = `${art}-${datum.datum}`
-      if (!gruppen.has(id)) gruppen.set(id, { ...datum, id, art, aufgaben: [] })
-      gruppen.get(id).aufgaben.push(...datum.aufgaben)
-    }))
-    const rang = { tag: 0, kw: 1, ueberfaellig: 2, ohne: 3 }
-    return [...gruppen.values()].sort((erste, zweite) => rang[erste.art] - rang[zweite.art] || erste.datum.localeCompare(zweite.datum))
-  }, [kalenderListenGruppen])
-
   const offeneRueckmeldungenGesamt = useMemo(() => bereichAufgaben
-    .filter((aufgabe) => aufgabe.offeneRueckmeldung === true && !aufgabe.erledigt && aufgabe.status !== 'Erledigt')
+    .filter((aufgabe) => !aufgabe.quarantaene && aufgabe.offeneRueckmeldung === true && !aufgabe.erledigt && aufgabe.status !== 'Erledigt')
     .sort((erste, zweite) => {
       const datum = planungsSchluessel(erste).localeCompare(planungsSchluessel(zweite))
       return datum || String(erste.titel || '').localeCompare(String(zweite.titel || ''), 'de')
@@ -765,30 +739,6 @@ export default function Aufgaben() {
       ...planungAusSchluessel(faelligAm),
     })
     setAufgabeDialog(true)
-  }
-
-  function datumsGruppeUmschalten(id, standardOffen = true) {
-    setOffeneDatumsGruppen((vorher) => {
-      const hatGespeichertenStand = Object.prototype.hasOwnProperty.call(vorher, id)
-      const istAktuellOffen = hatGespeichertenStand ? vorher[id] !== false : standardOffen
-      const naechsterStand = { ...vorher, [id]: !istAktuellOffen }
-      if (offeneDatumsGruppenSchluessel) {
-        localStorage.setItem(offeneDatumsGruppenSchluessel, JSON.stringify(naechsterStand))
-      }
-      return naechsterStand
-    })
-  }
-
-  function rueckmeldungsGruppeUmschalten(id) {
-    setOffeneRueckmeldungsGruppen((vorher) => {
-      const hatGespeichertenStand = Object.prototype.hasOwnProperty.call(vorher, id)
-      const istAktuellOffen = hatGespeichertenStand ? vorher[id] !== false : true
-      const naechsterStand = { ...vorher, [id]: !istAktuellOffen }
-      if (offeneRueckmeldungsGruppenSchluessel) {
-        localStorage.setItem(offeneRueckmeldungsGruppenSchluessel, JSON.stringify(naechsterStand))
-      }
-      return naechsterStand
-    })
   }
 
   function aufgabeUmschalten(id) {
@@ -831,6 +781,8 @@ export default function Aufgaben() {
     if (
       !quelle
       || (quelle.prioritaet || 'Mittel') !== (zielAufgabe.prioritaet || 'Mittel')
+      || quelle.kategorieId !== zielAufgabe.kategorieId
+      || Boolean(quelle.quarantaene) !== Boolean(zielAufgabe.quarantaene)
       || planungsSchluessel(quelle) !== planungsSchluessel(zielAufgabe)
       || (quelle.offeneRueckmeldung === true) !== (zielAufgabe.offeneRueckmeldung === true)
     ) return
@@ -849,7 +801,12 @@ export default function Aufgaben() {
     event.stopPropagation()
     const quelle = aufgaben.find((aufgabe) => aufgabe.id === (event.dataTransfer.getData('text/plain') || gezogeneAufgabeId))
     if (quelle && (planungsSchluessel(quelle) !== planungsSchluessel(zielAufgabe)
+      || Boolean(quelle.quarantaene) !== Boolean(zielAufgabe.quarantaene)
       || (quelle.offeneRueckmeldung === true) !== (zielAufgabe.offeneRueckmeldung === true)) && !sortierungSpeichert) {
+      if (zielAufgabe.quarantaene) {
+        await aufgabePlanungAendern(quelle, { art: 'quarantaene' })
+        return
+      }
       await aufgabeTagesKategorieAendern(event, planungsSchluessel(zielAufgabe), false, zielAufgabe.offeneRueckmeldung === true)
       return
     }
@@ -867,6 +824,8 @@ export default function Aufgaben() {
     const prioritaet = quellAufgabe.prioritaet || 'Mittel'
     if (
       prioritaet !== (zielAufgabe.prioritaet || 'Mittel')
+      || quellAufgabe.kategorieId !== zielAufgabe.kategorieId
+      || Boolean(quellAufgabe.quarantaene) !== Boolean(zielAufgabe.quarantaene)
       || planungsSchluessel(quellAufgabe) !== planungsSchluessel(zielAufgabe)
       || (quellAufgabe.offeneRueckmeldung === true) !== (zielAufgabe.offeneRueckmeldung === true)
     ) {
@@ -882,6 +841,7 @@ export default function Aufgaben() {
     }
 
     const sichtbareIds = sichtbareGruppe.aufgaben
+      .filter((aufgabe) => aufgabe.kategorieId === quellAufgabe.kategorieId && Boolean(aufgabe.quarantaene) === Boolean(quellAufgabe.quarantaene))
       .filter((aufgabe) => planungsSchluessel(aufgabe) === planungsSchluessel(quellAufgabe))
       .filter((aufgabe) => (aufgabe.offeneRueckmeldung === true) === (quellAufgabe.offeneRueckmeldung === true))
       .map((aufgabe) => aufgabe.id)
@@ -897,6 +857,7 @@ export default function Aufgaben() {
     neueSichtbareIds.splice(zielIndex, 0, verschobeneId)
 
     const vollstaendigeGruppe = [...bereichAufgaben]
+      .filter((aufgabe) => aufgabe.kategorieId === quellAufgabe.kategorieId && Boolean(aufgabe.quarantaene) === Boolean(quellAufgabe.quarantaene))
       .filter((aufgabe) => (aufgabe.prioritaet || 'Mittel') === prioritaet)
       .filter((aufgabe) => planungsSchluessel(aufgabe) === planungsSchluessel(quellAufgabe))
       .filter((aufgabe) => (aufgabe.offeneRueckmeldung === true) === (quellAufgabe.offeneRueckmeldung === true))
@@ -950,6 +911,7 @@ export default function Aufgaben() {
 
     const istQuelleUeberfaellig = Boolean(
       !quellAufgabe.erledigt
+      && !quellAufgabe.quarantaene
       && quellAufgabe.faelligAm
       && quellAufgabe.faelligAm < heute,
     )
@@ -959,7 +921,7 @@ export default function Aufgaben() {
 
     if (!gleicherTag && zielIstUeberfaellig) { dragBeenden(); return }
 
-    if (gleicherTag && (quellAufgabe.offeneRueckmeldung === true) === offeneRueckmeldung) {
+    if (!quellAufgabe.quarantaene && gleicherTag && (quellAufgabe.offeneRueckmeldung === true) === offeneRueckmeldung) {
       dragBeenden()
       return
     }
@@ -969,6 +931,7 @@ export default function Aufgaben() {
     try {
       await updateDoc(doc(db, 'suiteAufgaben', quellAufgabe.id), {
         ...(!gleicherTag ? planungAusSchluessel(zielDatum || '') : {}),
+        quarantaene: false,
         offeneRueckmeldung,
         aktualisiertAm: serverTimestamp(),
       })
@@ -1036,23 +999,6 @@ export default function Aufgaben() {
       console.error(error)
       setFehler('Aufgabe konnte nicht gespeichert werden.')
     } finally { setSpeichert(false) }
-  }
-
-  async function aufgabeFaelligkeitAendern(aufgabe, faelligAm) {
-    if (!user || datumSpeichertId === aufgabe.id || (aufgabe.faelligAm || '') === faelligAm) return
-    setDatumSpeichertId(aufgabe.id)
-    setFehler('')
-    try {
-      await updateDoc(doc(db, 'suiteAufgaben', aufgabe.id), {
-        ...planungAusSchluessel(faelligAm),
-        aktualisiertAm: serverTimestamp(),
-      })
-    } catch (error) {
-      console.error(error)
-      setFehler('Fälligkeitsdatum konnte nicht geändert werden.')
-    } finally {
-      setDatumSpeichertId('')
-    }
   }
 
   function unteraufgabeDragStarten(event, aufgabe, unteraufgabe) {
@@ -1342,8 +1288,8 @@ export default function Aufgaben() {
     catch (error) { console.error(error); setFehler('Aufgabe konnte nicht gelöscht werden.') }
   }
 
-  function neueKategorie() { setKategorieId(null); setKategorieName(''); setKategorieBereich(bereich); setKategorieDialog(true) }
-  function kategorieBearbeiten(kategorie) { setKategorieId(kategorie.id); setKategorieName(kategorie.name); setKategorieBereich(kategorie.bereich || 'arbeit'); setKategorieDialog(true) }
+  function neueKategorie() { setKategorieId(null); setKategorieName(''); setKategorieBereich(bereich); setKategorieParentId(''); setKategorieDialog(true) }
+  function kategorieBearbeiten(kategorie) { setKategorieId(kategorie.id); setKategorieName(kategorie.name); setKategorieBereich(kategorie.bereich || 'arbeit'); setKategorieParentId(kategorie.parentId || ''); setKategorieDialog(true) }
 
   async function kategorieSpeichern() {
     const name = kategorieName.trim()
@@ -1351,10 +1297,14 @@ export default function Aufgaben() {
     if (kategorien.some((item) => item.id !== kategorieId && (item.bereich || 'arbeit') === kategorieBereich && item.name.toLowerCase() === name.toLowerCase())) {
       setFehler('Eine Kategorie mit diesem Namen existiert bereits.'); return
     }
+    if (kategorieParentId && (!kategorien.some((item) => item.id === kategorieParentId && !item.parentId && (item.bereich || 'arbeit') === kategorieBereich && item.id !== kategorieId)
+      || kategorien.some((item) => item.parentId === kategorieId))) {
+      setFehler('Bitte ein Oberthema aus demselben Bereich wählen. Ein Oberthema mit Unterkategorien kann nicht selbst zur Unterkategorie werden.'); return
+    }
     setSpeichert(true); setFehler('')
     try {
-      if (kategorieId) await updateDoc(doc(db, 'aufgabenKategorien', kategorieId), { name, aktualisiertAm: serverTimestamp() })
-      else await addDoc(collection(db, 'aufgabenKategorien'), { userId: user.uid, name, bereich: kategorieBereich, system: false, erstelltAm: serverTimestamp(), aktualisiertAm: serverTimestamp() })
+      if (kategorieId) await updateDoc(doc(db, 'aufgabenKategorien', kategorieId), { name, parentId: kategorieParentId, aktualisiertAm: serverTimestamp() })
+      else await addDoc(collection(db, 'aufgabenKategorien'), { userId: user.uid, name, parentId: kategorieParentId, bereich: kategorieBereich, system: false, erstelltAm: serverTimestamp(), aktualisiertAm: serverTimestamp() })
       setKategorieDialog(false)
     } catch (error) { console.error(error); setFehler('Kategorie konnte nicht gespeichert werden.') }
     finally { setSpeichert(false) }
@@ -1374,6 +1324,9 @@ export default function Aufgaben() {
         if (verschiebeAufgaben) batch.update(ref, { kategorieId: standardKategorie.id, aktualisiertAm: serverTimestamp() })
         else batch.delete(ref)
       })
+      kategorien.filter((item) => item.parentId === loeschKategorie.id).forEach((item) => {
+        batch.update(doc(db, 'aufgabenKategorien', item.id), { parentId: '', aktualisiertAm: serverTimestamp() })
+      })
       batch.delete(doc(db, 'aufgabenKategorien', loeschKategorie.id))
       await batch.commit()
       if (filterKategorie === loeschKategorie.id) setFilterKategorie('Alle')
@@ -1383,7 +1336,7 @@ export default function Aufgaben() {
   }
 
   function aufgabeKarte(aufgabe) {
-                                const ueberfaellig = !aufgabe.erledigt && aufgabe.faelligAm && aufgabe.faelligAm < heute
+                                const ueberfaellig = !aufgabe.quarantaene && !aufgabe.erledigt && aufgabe.faelligAm && aufgabe.faelligAm < heute
                                 const individuelleRahmenfarbe = /^#[0-9a-fA-F]{6}$/.test(String(aufgabe.rahmenfarbe || ''))
                                   ? aufgabe.rahmenfarbe
                                   : ''
@@ -1421,7 +1374,7 @@ export default function Aufgaben() {
                                       '&:active': manuelleSortierung ? { cursor: 'grabbing' } : undefined,
                                     }}
                                   >
-                                    <CardContent sx={{ p: { xs: 1.25, sm: 2 }, '&:last-child': { pb: { xs: 1.25, sm: 2 } } }}>
+                                    <CardContent sx={{ p: 1, '&:last-child': { pb: 1 } }}>
                                       <Box
                                         sx={{
                                           display: 'grid',
@@ -1457,16 +1410,14 @@ export default function Aufgaben() {
                                         />
                                         <Box sx={{ flexGrow: 1, minWidth: 0, overflow: 'hidden' }}>
                                           <Typography
-                                            fontWeight={800}
-                                            sx={{
+                                           sx={{ fontWeight: 800, ...({
                                               textDecoration: aufgabe.erledigt ? 'line-through' : 'none',
                                               overflowWrap: 'anywhere',
                                               wordBreak: 'break-word',
-                                            }}
-                                          >
+                                            }) }}>
                                             {aufgabe.titel}
                                           </Typography>
-                                          <Stack direction="row" gap={0.75} flexWrap="wrap" mt={1.25} useFlexGap sx={{ minWidth: 0, alignItems: 'center' }}>
+                                          <Stack direction="row" useFlexGap sx={{ gap: 0.75, flexWrap: "wrap", mt: 0.5, ...({ minWidth: 0, alignItems: 'center' }) }}>
                                             {!aufgabeIstOffen && (hatBeschreibung || hatNotiz) && (
                                               <Tooltip title={`${inhaltsHinweis} – zum Anzeigen aufklappen`}>
                                                 <IconButton
@@ -1485,6 +1436,9 @@ export default function Aufgaben() {
                                             {aufgabe.offeneRueckmeldung === true && (
                                               <Chip size="small" color="info" variant="outlined" label="Offene Rückmeldung" />
                                             )}
+                                            {aufgabe.quarantaene && <Chip size="small" color="warning" variant="outlined" label="Quarantäne" />}
+                                            {!aufgabe.quarantaene && aufgabe.planungsart === 'kw' && <Chip size="small" variant="outlined" label={datumsGruppeFormatieren(planungsSchluessel(aufgabe))} />}
+                                            {!aufgabe.quarantaene && aufgabe.planungsart !== 'kw' && aufgabe.faelligAm && <Chip size="small" variant="outlined" label={datumFormatieren(aufgabe.faelligAm)} />}
                                             {ueberfaellig && <Chip size="small" color="error" label="Überfällig" />}
                                             {unteraufgaben.length > 0 && (
                                               <Chip
@@ -1497,15 +1451,15 @@ export default function Aufgaben() {
                                         </Box>
                                         <Stack
                                           direction="row"
-                                          alignItems="flex-start"
-                                          justifyContent="flex-end"
-                                          gap={0.25}
-                                          sx={{
+                                         sx={{ alignItems: "flex-start", justifyContent: "flex-end", gap: 0.25, ...({
                                             gridColumn: { xs: '1 / -1', sm: 'auto' },
                                             minWidth: 0,
                                             ml: 'auto',
-                                          }}
-                                        >
+                                          }) }}>
+                                          <Tooltip title="Aufgabe verschieben">
+                                            <IconButton size="small" aria-label={`Aufgabe ${aufgabe.titel} verschieben`} onClick={() => verschiebenOeffnen(aufgabe)}><DriveFileMoveIcon fontSize="small" /></IconButton>
+                                          </Tooltip>
+                                          {aufgabe.quarantaene && <Tooltip title="In die bisherige Planung zurückholen"><IconButton size="small" disabled={speichert} aria-label={`Aufgabe ${aufgabe.titel} zurückholen`} onClick={() => aufgabePlanungAendern(aufgabe, { art: 'zurueck' })}><RestoreIcon fontSize="small" /></IconButton></Tooltip>}
                                           <Tooltip title="Aufgabe bearbeiten">
                                             <IconButton
                                               size="small"
@@ -1535,24 +1489,6 @@ export default function Aufgaben() {
                                               <DeleteIcon fontSize="small" />
                                             </IconButton>
                                           </Tooltip>
-                                          <TextField
-                                          size="small"
-                                          label="Fällig am"
-                                          type="date"
-                                          value={aufgabe.faelligAm || ''}
-                                          onChange={(event) => aufgabeFaelligkeitAendern(aufgabe, event.target.value)}
-                                          disabled={datumSpeichertId === aufgabe.id}
-                                          InputLabelProps={{ shrink: true }}
-                                          inputProps={{ 'aria-label': `Fälligkeitsdatum für ${aufgabe.titel}` }}
-                                          onClick={(event) => event.stopPropagation()}
-                                          onDragStart={(event) => event.stopPropagation()}
-                                          sx={{
-                                            width: { xs: 145, sm: 180 },
-                                            flexShrink: 0,
-                                            alignSelf: 'flex-start',
-                                            '& .MuiInputBase-root': { bgcolor: 'background.paper' },
-                                          }}
-                                        />
                                         <Tooltip title={aufgabeIstOffen ? 'Aufgabe einklappen' : 'Aufgabe ausklappen'}>
                                           <IconButton
                                             size="small"
@@ -1572,19 +1508,19 @@ export default function Aufgaben() {
                                         <Stack spacing={1.25} sx={{ minWidth: 0 }}>
                                           {aufgabe.beschreibung && (
                                             <Box>
-                                              <Typography variant="caption" color="text.secondary" fontWeight={700}>Beschreibung</Typography>
+                                              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>Beschreibung</Typography>
                                               <RichTextContent value={aufgabe.beschreibung} sx={{ mt: 0.25 }} />
                                             </Box>
                                           )}
                                           {aufgabe.notizen && (
                                             <Box>
-                                              <Typography variant="caption" color="text.secondary" fontWeight={700}>Notiz</Typography>
+                                              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>Notiz</Typography>
                                               <RichTextContent value={aufgabe.notizen} sx={{ mt: 0.25, fontSize: '0.875rem' }} />
                                             </Box>
                                           )}
                                           <Box>
-                                            <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
-                                              <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                                            <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", gap: 1 }}>
+                                              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
                                                 Unteraufgaben
                                               </Typography>
                                               {unteraufgaben.length > 0 && (
@@ -1619,7 +1555,7 @@ export default function Aufgaben() {
                                                     }}
                                                   >
                                                     <Box sx={{ minWidth: 0 }}>
-                                                      <Stack direction="row" alignItems="flex-start" gap={0.25} sx={{ minWidth: 0 }}>
+                                                      <Stack direction="row" sx={{ alignItems: "flex-start", gap: 0.25, ...({ minWidth: 0 }) }}>
                                                         <Tooltip title={manuelleSortierung ? 'Unteraufgabe ziehen zum Sortieren' : '„Individuell sortieren“ aktivieren'}>
                                                           <Box
                                                             draggable={manuelleSortierung && unteraufgabeSpeichertId !== aufgabe.id}
@@ -1747,10 +1683,7 @@ export default function Aufgaben() {
                                             )}
                                             <Stack
                                               direction={{ xs: 'column', sm: 'row' }}
-                                              gap={0.75}
-                                              alignItems={{ xs: 'stretch', sm: 'center' }}
-                                              sx={{ mt: 0.75 }}
-                                            >
+                                             sx={{ gap: 0.75, alignItems: { xs: 'stretch', sm: 'center' }, ...({ mt: 0.75 }) }}>
                                               <Stack spacing={0.75} sx={{ flexGrow: 1, minWidth: 0 }}>
                                                 <TextField
                                                   size="small"
@@ -1801,7 +1734,7 @@ export default function Aufgaben() {
                                               </Button>
                                             </Stack>
                                           </Box>
-                                          <Stack direction="row" gap={0.75} flexWrap="wrap" useFlexGap>
+                                          <Stack direction="row" useFlexGap sx={{ gap: 0.75, flexWrap: "wrap" }}>
                                             <Chip size="small" variant="outlined" label={aufgabe.planungsart === 'kw' ? datumsGruppeFormatieren(planungsSchluessel(aufgabe)) : `Fällig: ${datumFormatieren(aufgabe.faelligAm)}`} sx={{ maxWidth: '100%', height: 'auto', '& .MuiChip-label': { whiteSpace: 'normal', py: 0.35, overflowWrap: 'anywhere' } }} />
                                             {aufgabe.verantwortlich && <Chip size="small" variant="outlined" label={`Verantwortlich: ${aufgabe.verantwortlich}`} sx={{ maxWidth: '100%', height: 'auto', '& .MuiChip-label': { whiteSpace: 'normal', py: 0.35, overflowWrap: 'anywhere' } }} />}
                                             {aufgabe.wiederholung && aufgabe.wiederholung !== 'Keine' && <Chip size="small" variant="outlined" label={`Wiederholung: ${aufgabe.wiederholung}`} sx={{ maxWidth: '100%', height: 'auto', '& .MuiChip-label': { whiteSpace: 'normal', py: 0.35, overflowWrap: 'anywhere' } }} />}
@@ -1816,15 +1749,15 @@ export default function Aufgaben() {
   const anzahlBetroffen = loeschKategorie ? aufgaben.filter((item) => item.kategorieId === loeschKategorie.id).length : 0
 
   return (
-    <Stack spacing={3}>
-      <Paper sx={{ p: { xs: 2.5, sm: 3 } }}>
-        <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" gap={2}>
+    <Stack spacing={1.5}>
+      <Paper sx={{ p: { xs: 1.5, sm: 2 } }}>
+        <Stack direction={{ xs: 'column', md: 'row' }} sx={{ justifyContent: 'space-between', alignItems: { xs: 'stretch', md: 'center' }, gap: 1.25 }}>
           <Box>
-            <Typography variant="overline" color="primary" fontWeight={800}>Business Suite 5.5.0</Typography>
-            <Typography variant="h4" fontWeight={800}>Aufgaben</Typography>
-            <Typography color="text.secondary" mt={0.5}>Aufgaben für Arbeit und Privat getrennt planen, priorisieren und verwalten.</Typography>
+            <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }}>Business Suite 5.5.0</Typography>
+            <Typography variant="h4" sx={{ fontWeight: 800 }}>Aufgaben</Typography>
+            <Typography color="text.secondary" sx={{ mt: 0.5 }}>Aufgaben für Arbeit und Privat getrennt planen, priorisieren und verwalten.</Typography>
           </Box>
-          <Stack direction={{ xs: 'column', sm: 'row' }} gap={1}>
+          <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
             <Button startIcon={<CategoryIcon />} variant="outlined" onClick={neueKategorie}>Kategorie</Button>
             <Button startIcon={<AddIcon />} variant="contained" onClick={() => neueAufgabe()} disabled={!kategorien.length}>Neue Aufgabe</Button>
           </Stack>
@@ -1841,8 +1774,8 @@ export default function Aufgaben() {
           aria-label="Aufgabenbereich auswählen"
           sx={{
             '& .MuiToggleButton-root': {
-              py: 1.25,
-              gap: 1,
+              py: 0.6,
+              gap: 0.75,
               fontWeight: 850,
               textTransform: 'none',
               fontSize: { xs: '0.95rem', sm: '1rem' },
@@ -1862,7 +1795,7 @@ export default function Aufgaben() {
 
       {fehler && <Alert severity="error" onClose={() => setFehler('')}>{fehler}</Alert>}
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' }, gap: 2 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 1 }}>
         <Kennzahl icon={<AssignmentIcon color="primary" />} label="Offen" wert={kennzahlen.offen} />
         <Kennzahl icon={<TodayIcon color="warning" />} label="Heute fällig" wert={kennzahlen.heute} />
         <Kennzahl icon={<WarningAmberIcon color="error" />} label="Überfällig" wert={kennzahlen.ueberfaellig} />
@@ -1872,17 +1805,11 @@ export default function Aufgaben() {
       <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
-          alignItems={{ xs: 'stretch', sm: 'center' }}
-          gap={1}
-          sx={{ p: { xs: 1.25, sm: 1.5 }, bgcolor: tagesablaufOffen ? 'action.hover' : 'background.paper' }}
-        >
+         sx={{ alignItems: { xs: 'stretch', sm: 'center' }, gap: 1, ...({ p: { xs: 1.25, sm: 1.5 }, bgcolor: tagesablaufOffen ? 'action.hover' : 'background.paper' }) }}>
           <Stack
             direction="row"
-            alignItems="flex-start"
-            gap={0.75}
             onClick={() => setTagesablaufOffen((offen) => !offen)}
-            sx={{ flexGrow: 1, minWidth: 0, cursor: 'pointer' }}
-          >
+           sx={{ alignItems: "flex-start", gap: 0.75, ...({ flexGrow: 1, minWidth: 0, cursor: 'pointer' }) }}>
             <IconButton
               size="small"
               tabIndex={-1}
@@ -1892,8 +1819,8 @@ export default function Aufgaben() {
               {tagesablaufOffen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
             </IconButton>
             <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-              <Stack direction="row" gap={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
-                <Typography fontWeight={850}>Tagesablauf</Typography>
+              <Stack direction="row" useFlexGap sx={{ gap: 0.75, alignItems: "center", flexWrap: "wrap" }}>
+                <Typography sx={{ fontWeight: 850 }}>Tagesablauf</Typography>
                 {tagesablaufDatum === heute && <Chip size="small" color="warning" label="Heute" />}
                 {tagesablaufSeitenAnzahl > 1 && (
                   <Chip size="small" variant="outlined" label={`Seite ${tagesablaufSeite + 1}/${tagesablaufSeitenAnzahl}`} />
@@ -1903,17 +1830,6 @@ export default function Aufgaben() {
               <Typography variant="body2" color="text.secondary" sx={{ textTransform: 'capitalize' }}>
                 {datumsGruppeFormatieren(tagesablaufDatum)} · {bereichName}
               </Typography>
-              {!tagesablaufOffen && tagesablaufInhalt && (
-                <RichTextContent
-                  value={tagesablaufInhalt}
-                  sx={{ mt: 0.6, fontSize: '0.875rem', maxHeight: '2.9em', overflow: 'hidden' }}
-                />
-              )}
-              {!tagesablaufOffen && !tagesablaufInhalt && tagesablaufGeladen && (
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                  Noch kein Tagesablauf eingetragen.
-                </Typography>
-              )}
             </Box>
           </Stack>
           <TextField
@@ -1934,7 +1850,7 @@ export default function Aufgaben() {
               <Typography color="text.secondary">Tagesablauf wird geladen …</Typography>
             ) : (
               <Stack spacing={1.25}>
-                <Stack direction="row" gap={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
+                <Stack direction="row" useFlexGap sx={{ gap: 0.75, alignItems: "center", flexWrap: "wrap" }}>
                   {tagesablaufEntwuerfe.map((_seite, index) => (
                     <Button
                       key={`tagesablauf-seite-${index + 1}`}
@@ -1966,12 +1882,10 @@ export default function Aufgaben() {
                   onChange={tagesablaufEntwurfAktualisieren}
                   minHeight={180}
                 />
+                <TagesplanAbschnitte key={`${bereich}-${tagesablaufDatum}`} value={tagesablaufAbschnittEntwuerfe} onChange={setTagesablaufAbschnittEntwuerfe} />
                 <Stack
                   direction={{ xs: 'column', sm: 'row' }}
-                  justifyContent="space-between"
-                  alignItems={{ sm: 'center' }}
-                  gap={1}
-                >
+                 sx={{ justifyContent: "space-between", alignItems: { sm: 'center' }, gap: 1 }}>
                   <Typography variant="caption" color="text.secondary">
                     Bis zu vier Tagesablauf-Seiten mit Fett, Kursiv, Unterstrichen, Schriftfarbe und Zeilenumbrüchen.
                   </Typography>
@@ -1990,8 +1904,8 @@ export default function Aufgaben() {
         </Collapse>
       </Paper>
 
-      <Paper sx={{ p: 2 }}>
-        <Stack direction={{ xs: 'column', lg: 'row' }} spacing={2} alignItems={{ lg: 'center' }}>
+      <KompaktAbschnitt titel="Suche & Filter">
+        <Stack direction={{ xs: 'column', lg: 'row' }} spacing={2} sx={{ alignItems: { lg: 'center' } }}>
           <TextField label="Suche" value={suche} onChange={(e) => setSuche(e.target.value)} fullWidth />
           <TextField select label="Kategorie" value={filterKategorie} onChange={(e) => setFilterKategorie(e.target.value)} sx={{ minWidth: 210 }}>
             <MenuItem value="Alle">Alle Kategorien</MenuItem>
@@ -2022,23 +1936,23 @@ export default function Aufgaben() {
             label={sortierungSpeichert ? 'Reihenfolge wird gespeichert …' : 'Individuell sortieren'}
           />
         </Stack>
-      </Paper>
+      </KompaktAbschnitt>
 
-      <Paper sx={{ p: { xs: 1.5, sm: 2.5 } }}>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} flexWrap="wrap" useFlexGap>
+      <KompaktAbschnitt titel="Kalender" hinweis={<Typography variant="body2" color="text.secondary">Optional einen Tag filtern oder Aufgaben auf einen Kalendertag ziehen.</Typography>}>
+        <Stack direction="row" useFlexGap sx={{ alignItems: "center", justifyContent: "space-between", gap: 1, flexWrap: "wrap" }}>
           <Button aria-label="Vorheriger Monat" onClick={() => kalenderBlaettern(-1)}>‹</Button>
-          <Typography variant="h6" fontWeight={800}>{new Date(`${kalenderMonat}-01T12:00:00`).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</Typography>
+          <Typography variant="h6" sx={{ fontWeight: 800 }}>{new Date(`${kalenderMonat}-01T12:00:00`).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</Typography>
           <Button aria-label="Nächster Monat" onClick={() => kalenderBlaettern(1)}>›</Button>
-          <Button onClick={() => { setKalenderMonat(heute.slice(0, 7)); setKalenderTag(heute); setOffeneDatumsGruppen({}) }}>Heute</Button>
+          <Button onClick={() => { setKalenderMonat(heute.slice(0, 7)); setKalenderTag(heute) }}>Heute</Button>
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>Rot: Aufgaben im aktuellen Filter. Einen Tag anklicken, um seine Aufgaben zu öffnen.</Typography>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: { xs: 0.5, sm: 1 } }}>
-          {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((name) => <Typography key={name} textAlign="center" fontWeight={700}>{name}</Typography>)}
+          {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((name) => <Typography key={name} sx={{ textAlign: "center", fontWeight: 700 }}>{name}</Typography>)}
           {kalenderTage.map((datum, index) => datum ? (
             <Button key={datum}
               aria-label={`${datumsGruppeFormatieren(datum)}, ${kalenderAnzahlen[datum] || 0} Aufgaben`}
               aria-pressed={kalenderTag === datum}
-              onClick={() => { setKalenderTag(datum); setOffeneDatumsGruppen({}) }}
+              onClick={() => { setKalenderTag(datum) }}
               onDragOver={(event) => { if (gezogeneAufgabeId && !sortierungSpeichert) event.preventDefault() }}
               onDrop={(event) => {
                 const quelle = aufgaben.find((aufgabe) => aufgabe.id === (event.dataTransfer.getData('text/plain') || gezogeneAufgabeId))
@@ -2050,12 +1964,12 @@ export default function Aufgaben() {
             </Button>
           ) : <Box key={`leer-${index}`} />)}
         </Box>
-        {kalenderTag && <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 2 }}>
-          <Typography fontWeight={700}>{datumsGruppeFormatieren(kalenderTag)} · {kalenderAnzahlen[kalenderTag] || 0} Aufgaben</Typography>
+        {kalenderTag && <Stack direction="row" useFlexGap sx={{ gap: 1, alignItems: "center", flexWrap: "wrap", ...({ mt: 2 }) }}>
+          <Typography sx={{ fontWeight: 700 }}>{datumsGruppeFormatieren(kalenderTag)} · {kalenderAnzahlen[kalenderTag] || 0} Aufgaben</Typography>
           <Button startIcon={<AddIcon />} onClick={() => neueAufgabe('', 'Mittel', kalenderTag)}>Aufgabe hinzufügen</Button>
           <Button onClick={() => setKalenderTag('')}>Tagesansicht schließen</Button>
         </Stack>}
-      </Paper>
+      </KompaktAbschnitt>
 
           <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
             <Button
@@ -2065,9 +1979,9 @@ export default function Aufgaben() {
               endIcon={rueckmeldungsUebersichtOffen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
               sx={{ p: 2, justifyContent: 'space-between', textTransform: 'none' }}
             >
-              <Typography component="span" fontWeight={800}>Alle offenen Rückmeldungen · {offeneRueckmeldungenGesamt.length}</Typography>
+              <Typography component="span" sx={{ fontWeight: 800 }}>Alle offenen Rückmeldungen · {offeneRueckmeldungenGesamt.length}</Typography>
             </Button>
-            <Box
+            <Collapse in={rueckmeldungsUebersichtOffen}><Box
               onDragOver={(event) => {
                 if (!gezogeneAufgabeId || sortierungSpeichert) return
                 event.preventDefault()
@@ -2080,7 +1994,7 @@ export default function Aufgaben() {
               sx={{ mx: 2, mb: 2, p: 1.5, border: '2px dashed', borderColor: 'info.main', borderRadius: 1, bgcolor: gezogeneAufgabeId ? 'action.hover' : 'background.default' }}
             >
               <Typography variant="body2">Aufgabe aus einer KW oder einem Tag hierher ziehen → offene Rückmeldung. Die bisherige Planung bleibt erhalten.</Typography>
-            </Box>
+            </Box></Collapse>
             <Collapse in={rueckmeldungsUebersichtOffen} timeout="auto">
               <Stack spacing={1.25} sx={{ p: 2, pt: 0 }}>
                 <Typography variant="body2" color="text.secondary">
@@ -2092,258 +2006,23 @@ export default function Aufgaben() {
             </Collapse>
           </Paper>
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 2fr) minmax(280px, 1fr)' }, gap: 3, minWidth: 0 }}>
-        <Stack spacing={1.5} sx={{ minWidth: 0 }}>
-          <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} gap={1}>
-            <Box>
-              <Typography variant="h6" fontWeight={800}>Aufgabenübersicht</Typography>
-              <Typography variant="body2" color="text.secondary">
-                Kalendertag anklicken, um dessen Aufgaben anzuzeigen. Kalenderwochen stehen direkt darunter; überfällige Aufgaben und Aufgaben ohne Datum am Ende. „Offene Rückmeldungen“ sind ebenfalls einklappbar, per Drag & Drop befüllbar und werden unerledigt automatisch auf den nächsten Tag übertragen.
-              </Typography>
-            </Box>
-            {kalenderDatumsGruppen.length > 1 && (
-              <Stack direction="row" gap={0.5}>
-                <Button size="small" onClick={() => setOffeneDatumsGruppen(Object.fromEntries(kalenderDatumsGruppen.map((gruppe) => [gruppe.id, true])))}>Alle öffnen</Button>
-                <Button size="small" onClick={() => setOffeneDatumsGruppen(Object.fromEntries(kalenderDatumsGruppen.map((gruppe) => [gruppe.id, false])))}>Alle schließen</Button>
-              </Stack>
-            )}
-          </Stack>
+      <AufgabenPlanung key={bereich} bereich={bereich} aufgaben={sortiertePlanAufgaben} kategorien={sortierteKategorien} heute={heute} renderAufgabe={aufgabeKarte} onNeu={neueAufgabe} onDrop={planungAblegen} ausgewaehlterTag={kalenderTag} onAlleTage={() => setKalenderTag('')} />
 
-          {manuelleSortierung && (
-            <Alert severity="info">
-              Ziehe Aufgaben oder Unteraufgaben am Griff in die gewünschte Reihenfolge. Aufgaben bleiben innerhalb derselben Priorität, desselben Fälligkeitstags und derselben Tageskategorie; Unteraufgaben bleiben innerhalb ihrer Hauptaufgabe.
-            </Alert>
-          )}
-
-          {!gefilterteAufgaben.length && <Paper sx={{ p: 5, textAlign: 'center' }}><TaskAltIcon color="disabled" sx={{ fontSize: 52 }} /><Typography variant="h6" fontWeight={700} mt={1}>Keine Aufgaben in „{bereichName}“ gefunden</Typography></Paper>}
-
-          {kalenderDatumsGruppen.map((datumsGruppe) => {
-                      const hatGespeichertenStand = Object.prototype.hasOwnProperty.call(offeneDatumsGruppen, datumsGruppe.id)
-                      const standardOffen = !datumsGruppe.istUeberfaelligGruppe
-                      const datumsGruppeIstOffen = hatGespeichertenStand
-                        ? offeneDatumsGruppen[datumsGruppe.id] !== false
-                        : standardOffen
-                      const gruppeIstHeute = !datumsGruppe.istUeberfaelligGruppe && datumsGruppe.datum === heute
-                      const gruppeIstUeberfaellig = datumsGruppe.istUeberfaelligGruppe === true
-
-                      return (
-                        <Paper key={datumsGruppe.id} variant="outlined" sx={{ overflow: 'hidden', minWidth: 0 }}>
-                          <Stack
-                            direction="row"
-                            alignItems="flex-start"
-                            gap={0.75}
-                            role="button"
-                            tabIndex={0}
-                            aria-expanded={datumsGruppeIstOffen}
-                            onClick={() => datumsGruppeUmschalten(datumsGruppe.id, standardOffen)}
-                            onKeyDown={(event) => {
-                              if (event.target !== event.currentTarget) return
-                              if (event.key === 'Enter' || event.key === ' ') {
-                                event.preventDefault()
-                                datumsGruppeUmschalten(datumsGruppe.id, standardOffen)
-                              }
-                            }}
-                            sx={{
-                              px: { xs: 1, sm: 1.5 },
-                              py: 1.25,
-                              minWidth: 0,
-                              cursor: 'pointer',
-                              bgcolor: gruppeIstUeberfaellig ? 'rgba(211, 47, 47, 0.06)' : (gruppeIstHeute ? 'rgba(237, 108, 2, 0.07)' : 'background.default'),
-                              '&:hover': { bgcolor: 'action.hover' },
-                            }}
-                          >
-                            <IconButton
-                              size="small"
-                              tabIndex={-1}
-                              aria-label={datumsGruppeIstOffen
-                                ? (gruppeIstUeberfaellig ? 'Überfällige Aufgaben schließen' : 'Fälligkeitstag schließen')
-                                : (gruppeIstUeberfaellig ? 'Überfällige Aufgaben öffnen' : 'Fälligkeitstag öffnen')}
-                              sx={{ flexShrink: 0 }}
-                            >
-                              {datumsGruppeIstOffen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                            </IconButton>
-                            <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                              <Typography fontWeight={850} sx={{ textTransform: 'capitalize', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
-                                {gruppeIstUeberfaellig ? 'Überfällig' : datumsGruppeFormatieren(datumsGruppe.datum)}
-                              </Typography>
-                              <Stack direction="row" gap={0.75} alignItems="center" flexWrap="wrap" useFlexGap mt={0.5}>
-                                <Typography variant="body2" color="text.secondary">
-                                  {gruppeIstUeberfaellig
-                                    ? `${datumsGruppe.aufgaben.length} überfällige Aufgabe${datumsGruppe.aufgaben.length === 1 ? '' : 'n'}`
-                                    : `${datumsGruppe.aufgaben.length} Aufgabe${datumsGruppe.aufgaben.length === 1 ? '' : 'n'} ${datumsGruppe.datum.startsWith('KW:') ? 'in dieser Kalenderwoche' : 'an diesem Tag'}`}
-                                </Typography>
-                                {gruppeIstHeute && <Chip size="small" color="warning" label="Heute" />}
-                                {gruppeIstUeberfaellig && <Chip size="small" color="error" label="Überfällig" />}
-                                <Chip size="small" label={datumsGruppe.aufgaben.length} color={datumsGruppeIstOffen ? 'primary' : 'default'} />
-                              </Stack>
-                            </Box>
-                            <Tooltip title={gruppeIstUeberfaellig ? 'Neue Aufgabe für heute' : `Neue Aufgabe: ${datumsGruppeFormatieren(datumsGruppe.datum)}`}>
-                              <IconButton
-                                size="small"
-                                color="primary"
-                                disabled={!kategorien.length}
-                                aria-label={gruppeIstUeberfaellig ? 'Neue Aufgabe für heute' : `Neue Aufgabe: ${datumsGruppeFormatieren(datumsGruppe.datum)}`}
-                                onKeyDown={(event) => event.stopPropagation()}
-                                onClick={(event) => {
-                                  event.stopPropagation()
-                                  neueAufgabe('', 'Mittel', gruppeIstUeberfaellig ? heute : datumsGruppe.datum)
-                                }}
-                                sx={{ flexShrink: 0 }}
-                              >
-                                <AddIcon fontSize="small" />
-                              </IconButton>
-                            </Tooltip>
-                          </Stack>
-
-                          {datumsGruppe.datum.startsWith('KW:') && (
-                            <Box
-                              onDragOver={(event) => {
-                                if (!gezogeneAufgabeId || sortierungSpeichert) return
-                                event.preventDefault()
-                                event.stopPropagation()
-                                event.dataTransfer.dropEffect = 'move'
-                              }}
-                              onDrop={(event) => aufgabeTagesKategorieAendern(event, datumsGruppe.datum, false, true)}
-                              sx={{ mx: 1.25, mb: 1.25, p: 1.25, border: '2px dashed', borderColor: 'info.main', borderRadius: 1, bgcolor: gezogeneAufgabeId ? 'action.hover' : 'background.default' }}
-                            >
-                              <Typography variant="body2" color="info.main">Offene Rückmeldung · Aufgabe hierher ziehen</Typography>
-                            </Box>
-                          )}
-                          <Collapse in={datumsGruppeIstOffen} timeout="auto" unmountOnExit>
-                            <Stack spacing={1.25} sx={{ p: { xs: 1, sm: 1.25 }, pt: 1.25 }}>
-                              {[
-                                {
-                                  id: 'aufgaben',
-                                  name: 'Aufgaben',
-                                  offeneRueckmeldung: false,
-                                  aufgaben: datumsGruppe.aufgaben.filter((aufgabe) => aufgabe.offeneRueckmeldung !== true),
-                                },
-                                {
-                                  id: 'rueckmeldungen',
-                                  name: 'Offene Rückmeldungen',
-                                  offeneRueckmeldung: true,
-                                  aufgaben: datumsGruppe.aufgaben.filter((aufgabe) => aufgabe.offeneRueckmeldung === true),
-                                },
-                              ].map((tagesKategorie) => {
-                                const rueckmeldungsGruppeId = `${datumsGruppe.id}-rueckmeldungen`
-                                const rueckmeldungsGruppeIstOffen = !tagesKategorie.offeneRueckmeldung
-                                  || !Object.prototype.hasOwnProperty.call(offeneRueckmeldungsGruppen, rueckmeldungsGruppeId)
-                                  || offeneRueckmeldungsGruppen[rueckmeldungsGruppeId] !== false
-
-                                return (
-                                  <Box
-                                    key={`${datumsGruppe.id}-${tagesKategorie.id}`}
-                                    onDragOver={(event) => {
-                                      if (sortierungSpeichert) return
-                                      event.preventDefault()
-                                      event.dataTransfer.dropEffect = 'move'
-                                    }}
-                                    onDrop={(event) => aufgabeTagesKategorieAendern(
-                                      event,
-                                      datumsGruppe.datum,
-                                      datumsGruppe.istUeberfaelligGruppe === true,
-                                      tagesKategorie.offeneRueckmeldung,
-                                    )}
-                                    sx={{
-                                      p: { xs: 0.75, sm: 1 },
-                                      border: '1px dashed',
-                                      borderColor: tagesKategorie.offeneRueckmeldung ? 'info.main' : 'divider',
-                                      borderRadius: 1.5,
-                                      bgcolor: tagesKategorie.offeneRueckmeldung ? 'rgba(2, 136, 209, 0.045)' : 'transparent',
-                                      minWidth: 0,
-                                    }}
-                                  >
-                                    <Stack
-                                      direction="row"
-                                      alignItems="center"
-                                      justifyContent="space-between"
-                                      gap={1}
-                                      role={tagesKategorie.offeneRueckmeldung ? 'button' : undefined}
-                                      tabIndex={tagesKategorie.offeneRueckmeldung ? 0 : undefined}
-                                      aria-expanded={tagesKategorie.offeneRueckmeldung ? rueckmeldungsGruppeIstOffen : undefined}
-                                      onClick={tagesKategorie.offeneRueckmeldung
-                                        ? () => rueckmeldungsGruppeUmschalten(rueckmeldungsGruppeId)
-                                        : undefined}
-                                      onKeyDown={tagesKategorie.offeneRueckmeldung
-                                        ? (event) => {
-                                          if (event.key === 'Enter' || event.key === ' ') {
-                                            event.preventDefault()
-                                            rueckmeldungsGruppeUmschalten(rueckmeldungsGruppeId)
-                                          }
-                                        }
-                                        : undefined}
-                                      sx={{
-                                        mb: rueckmeldungsGruppeIstOffen ? 0.75 : 0,
-                                        cursor: tagesKategorie.offeneRueckmeldung ? 'pointer' : 'default',
-                                        borderRadius: 1,
-                                        '&:hover': tagesKategorie.offeneRueckmeldung ? { bgcolor: 'action.hover' } : undefined,
-                                      }}
-                                    >
-                                      <Stack direction="row" alignItems="center" gap={0.5} minWidth={0}>
-                                        {tagesKategorie.offeneRueckmeldung && (
-                                          <IconButton
-                                            size="small"
-                                            tabIndex={-1}
-                                            aria-label={rueckmeldungsGruppeIstOffen ? 'Offene Rückmeldungen einklappen' : 'Offene Rückmeldungen ausklappen'}
-                                            sx={{ flexShrink: 0 }}
-                                          >
-                                            {rueckmeldungsGruppeIstOffen ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
-                                          </IconButton>
-                                        )}
-                                        <Typography
-                                          variant="subtitle2"
-                                          fontWeight={850}
-                                          color={tagesKategorie.offeneRueckmeldung ? 'info.main' : 'text.primary'}
-                                          sx={{ overflowWrap: 'anywhere' }}
-                                        >
-                                          {tagesKategorie.name}
-                                        </Typography>
-                                      </Stack>
-                                      <Chip size="small" label={tagesKategorie.aufgaben.length} variant="outlined" />
-                                    </Stack>
-                                    <Collapse in={rueckmeldungsGruppeIstOffen} timeout="auto">
-                                      <Stack spacing={1.25}>
-                                        {!tagesKategorie.aufgaben.length && (
-                                          <Typography variant="body2" color="text.secondary" sx={{ py: 0.5 }}>
-                                            {tagesKategorie.offeneRueckmeldung
-                                              ? 'Aufgabe hierher ziehen, wenn eine Rückmeldung aussteht.'
-                                              : 'Aufgabe hierher ziehen, um sie wieder als normale Aufgabe zu führen.'}
-                                          </Typography>
-                                        )}
-                                        {tagesKategorie.aufgaben.map((aufgabe) => aufgabeKarte(aufgabe))}
-                                      </Stack>
-                                    </Collapse>
-                                  </Box>
-                                )
-                              })}
-                            </Stack>
-                          </Collapse>
-                        </Paper>
-                      )
-          })}
-
-        </Stack>
-
-        <Paper sx={{ p: 2.5, alignSelf: 'start' }}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center"><Typography variant="h6" fontWeight={800}>Kategorien</Typography><IconButton color="primary" onClick={neueKategorie}><AddIcon /></IconButton></Stack>
-          <Divider sx={{ my: 1.5 }} />
-          <Stack spacing={1}>{sortierteKategorien.map((kategorie) => {
-            const anzahl = bereichAufgaben.filter((item) => item.kategorieId === kategorie.id).length
-            return <Stack key={kategorie.id} direction="row" alignItems="center" gap={1} sx={{ py: 0.5 }}><Box sx={{ flexGrow: 1 }}><Typography fontWeight={700}>{kategorie.name}</Typography><Typography variant="body2" color="text.secondary">{anzahl} Aufgabe{anzahl === 1 ? '' : 'n'} in {bereichName}</Typography></Box><IconButton size="small" onClick={() => kategorieBearbeiten(kategorie)}><EditIcon fontSize="small" /></IconButton><IconButton size="small" color="error" disabled={kategorie.system === true} onClick={() => loeschenVorbereiten(kategorie)}><DeleteIcon fontSize="small" /></IconButton></Stack>
-          })}</Stack>
-        </Paper>
-      </Box>
+      <KompaktAbschnitt key={`kategorien-${bereich}`} titel="Oberthemen & Unterkategorien verwalten" anzahl={sortierteKategorien.length} aktionen={<IconButton size="small" color="primary" aria-label="Kategorie hinzufügen" onClick={neueKategorie}><AddIcon /></IconButton>}>
+        <Stack spacing={0.75}>{sortierteKategorien.map((kategorie) => <Stack key={kategorie.id} direction="row" sx={{ alignItems: 'center', pl: kategorie.parentId ? 2 : 0 }}>
+          <Typography sx={{ fontWeight: kategorie.parentId ? 500 : 800, ...({ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }) }}>{kategorie.parentId ? '↳ ' : ''}{kategorie.name}</Typography>
+          <IconButton size="small" aria-label={`Kategorie ${kategorie.name} bearbeiten`} onClick={() => kategorieBearbeiten(kategorie)}><EditIcon fontSize="small" /></IconButton>
+          <IconButton size="small" aria-label={`Kategorie ${kategorie.name} löschen`} disabled={kategorie.system === true} onClick={() => loeschenVorbereiten(kategorie)}><DeleteIcon fontSize="small" /></IconButton>
+        </Stack>)}</Stack>
+      </KompaktAbschnitt>
 
       <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
         <Stack
           direction="row"
-          justifyContent="space-between"
-          alignItems="center"
           onClick={() => setErledigteOffen((vorher) => !vorher)}
-          sx={{ p: 2, cursor: 'pointer', bgcolor: 'action.hover' }}
-        >
+         sx={{ justifyContent: "space-between", alignItems: "center", ...({ p: 2, cursor: 'pointer', bgcolor: 'action.hover' }) }}>
           <Box>
-            <Typography variant="h6" fontWeight={800}>Letzte 10 erledigte Aufgaben – {bereichName}</Typography>
+            <Typography sx={{ fontWeight: 800 }}>Erledigte Aufgaben · {letzteErledigte.length} · {bereichName}</Typography>
             <Typography variant="body2" color="text.secondary">Mit Abschlussdatum und Uhrzeit · jederzeit wiederherstellbar</Typography>
           </Box>
           <IconButton aria-label={erledigteOffen ? 'Erledigte Aufgaben einklappen' : 'Erledigte Aufgaben ausklappen'}>
@@ -2365,9 +2044,9 @@ export default function Aufgaben() {
                   borderWidth: /^#[0-9a-fA-F]{6}$/.test(String(aufgabe.rahmenfarbe || '')) ? 2 : 1,
                 }}
               >
-                <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1.5}>
+                <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ justifyContent: "space-between", alignItems: { xs: 'stretch', sm: 'center' }, gap: 1.5 }}>
                   <Box sx={{ minWidth: 0 }}>
-                    <Typography fontWeight={800}>{aufgabe.titel}</Typography>
+                    <Typography sx={{ fontWeight: 800 }}>{aufgabe.titel}</Typography>
                     <Typography variant="body2" color="text.secondary">
                       Erledigt am {zeitstempelFormatieren(aufgabe.erledigtAm || aufgabe.aktualisiertAm)}
                     </Typography>
@@ -2384,7 +2063,7 @@ export default function Aufgaben() {
 
       <Dialog open={aufgabeDialog} onClose={() => setAufgabeDialog(false)} fullWidth maxWidth="sm">
         <DialogTitle>{aufgabeId ? 'Aufgabe bearbeiten' : 'Aufgabe anlegen'}</DialogTitle>
-        <DialogContent><Stack spacing={2} mt={1}>
+        <DialogContent><Stack spacing={2} sx={{ mt: 1 }}>
           <Chip
             icon={aufgabeForm.bereich === 'privat' ? <HomeOutlinedIcon /> : <WorkIcon />}
             label={aufgabeForm.bereich === 'privat' ? 'Privat' : 'Arbeit'}
@@ -2428,14 +2107,15 @@ export default function Aufgaben() {
             <TextField select fullWidth label="Priorität" value={aufgabeForm.prioritaet} onChange={(e) => setAufgabeForm({ ...aufgabeForm, prioritaet: e.target.value })}>{['Hoch', 'Mittel', 'Niedrig'].map((wert) => <MenuItem key={wert} value={wert}>{wert}</MenuItem>)}</TextField>
           </Stack>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <TextField select fullWidth label="Planungsart" value={aufgabeForm.planungsart || 'tag'} onChange={(event) => setAufgabeForm({ ...aufgabeForm, planungsart: event.target.value, kalenderjahr: aufgabeForm.kalenderjahr || new Date().getFullYear() })}>
+            <TextField select fullWidth label="Planungsart" value={aufgabeForm.planungsart === 'kw' ? 'kw' : aufgabeForm.faelligAm ? 'tag' : 'ohne'} onChange={(event) => setAufgabeForm({ ...aufgabeForm, ...planungAusSchluessel(event.target.value === 'kw' ? isoWoche(heute).schluessel : event.target.value === 'tag' ? heute : '') })}>
+              <MenuItem value="ohne">Ohne Datum</MenuItem>
               <MenuItem value="tag">Konkreter Tag</MenuItem>
               <MenuItem value="kw">Kalenderwoche (ohne festen Tag)</MenuItem>
             </TextField>
             {aufgabeForm.planungsart === 'kw' ? <Stack direction="row" spacing={2}>
               <TextField fullWidth label="Kalenderjahr" type="number" value={aufgabeForm.kalenderjahr || ''} onChange={(event) => setAufgabeForm({ ...aufgabeForm, kalenderjahr: event.target.value })} />
               <TextField fullWidth label="Kalenderwoche" type="number" inputProps={{ min: 1, max: 53 }} value={aufgabeForm.kalenderwoche || ''} onChange={(event) => setAufgabeForm({ ...aufgabeForm, kalenderwoche: event.target.value })} />
-            </Stack> : <TextField fullWidth label="Fällig am" type="date" InputLabelProps={{ shrink: true }} value={aufgabeForm.faelligAm} onChange={(e) => setAufgabeForm({ ...aufgabeForm, faelligAm: e.target.value })} />}
+            </Stack> : aufgabeForm.faelligAm ? <TextField fullWidth label="Fällig am" type="date" InputLabelProps={{ shrink: true }} value={aufgabeForm.faelligAm} onChange={(e) => setAufgabeForm({ ...aufgabeForm, faelligAm: e.target.value })} /> : null}
             <TextField select fullWidth label="Wiederholung" value={aufgabeForm.wiederholung} onChange={(e) => setAufgabeForm({ ...aufgabeForm, wiederholung: e.target.value })}>{['Keine', 'Täglich', 'Wöchentlich', 'Monatlich', 'Jährlich'].map((wert) => <MenuItem key={wert} value={wert}>{wert}</MenuItem>)}</TextField>
           </Stack>
           <FormControlLabel
@@ -2451,9 +2131,9 @@ export default function Aufgaben() {
             label="Offene Rückmeldung"
           />
           <Paper variant="outlined" sx={{ p: 1.25 }}>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} alignItems={{ sm: 'center' }}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} sx={{ alignItems: { sm: 'center' } }}>
               <Box sx={{ flexGrow: 1 }}>
-                <Typography fontWeight={750}>Rahmenfarbe</Typography>
+                <Typography sx={{ fontWeight: 750 }}>Rahmenfarbe</Typography>
                 <Typography variant="caption" color="text.secondary">Frei wählbare Umrandung für diese Aufgabe.</Typography>
               </Box>
               <Box
@@ -2482,15 +2162,37 @@ export default function Aufgaben() {
         <DialogActions><Button onClick={() => setAufgabeDialog(false)}>Abbrechen</Button><Button variant="contained" onClick={aufgabeSpeichern} disabled={speichert || !aufgabeForm.titel.trim() || !aufgabeForm.kategorieId}>Speichern</Button></DialogActions>
       </Dialog>
 
+      <Dialog open={Boolean(verschiebenForm)} onClose={() => { if (!speichert) setVerschiebenForm(null) }} fullWidth maxWidth="sm">
+        <DialogTitle>Aufgabe verschieben</DialogTitle>
+        <DialogContent><Stack spacing={1.5} sx={{ pt: 1 }}>
+          <Typography sx={{ fontWeight: 700, ...({ overflowWrap: 'anywhere' }) }}>{verschiebenForm?.titel}</Typography>
+          {fehler && <Alert severity="error">{fehler}</Alert>}
+          <TextField select label="Ziel" fullWidth value={verschiebenForm?.art || 'ohne'} onChange={(event) => setVerschiebenForm({ ...verschiebenForm, art: event.target.value })}>
+            <MenuItem value="ohne">Ohne Datum</MenuItem><MenuItem value="tag">Konkreter Tag</MenuItem><MenuItem value="kw">Kalenderwoche</MenuItem><MenuItem value="quarantaene">Quarantäne – zurückstellen</MenuItem>
+            {aufgaben.find((item) => item.id === verschiebenForm?.id)?.quarantaene && <MenuItem value="zurueck">Bisherige Planung wiederherstellen</MenuItem>}
+          </TextField>
+          {verschiebenForm?.art === 'tag' && <TextField type="date" label="Datum" fullWidth slotProps={{ inputLabel: { shrink: true } }} value={verschiebenForm.datum} onChange={(event) => setVerschiebenForm({ ...verschiebenForm, datum: event.target.value })} />}
+          {verschiebenForm?.art === 'kw' && <Stack direction="row" spacing={1}><TextField label="Jahr" type="number" value={verschiebenForm.jahr} onChange={(event) => setVerschiebenForm({ ...verschiebenForm, jahr: event.target.value })} /><TextField label="Kalenderwoche" type="number" value={verschiebenForm.woche} onChange={(event) => setVerschiebenForm({ ...verschiebenForm, woche: event.target.value })} /></Stack>}
+          <TextField select label="Kategorie" fullWidth value={verschiebenForm?.kategorieId || ''} onChange={(event) => setVerschiebenForm({ ...verschiebenForm, kategorieId: event.target.value })}>{sortierteKategorien.map((item) => <MenuItem key={item.id} value={item.id}>{item.parentId ? `${kategorien.find((parent) => parent.id === item.parentId)?.name || ''} › ` : ''}{item.name}</MenuItem>)}</TextField>
+          <Typography variant="body2" color="text.secondary">In der Quarantäne bleibt die bisherige Planung gespeichert. Die Aufgabe zählt dort nicht zu offenen oder überfälligen Aufgaben.</Typography>
+        </Stack></DialogContent>
+        <DialogActions><Button disabled={speichert} onClick={() => setVerschiebenForm(null)}>Abbrechen</Button><Button disabled={speichert} variant="contained" onClick={() => aufgabePlanungAendern(aufgaben.find((item) => item.id === verschiebenForm.id), verschiebenForm)}>{speichert ? 'Speichert …' : 'Verschieben'}</Button></DialogActions>
+      </Dialog>
+
       <Dialog open={kategorieDialog} onClose={() => setKategorieDialog(false)} fullWidth maxWidth="xs">
         <DialogTitle>{kategorieId ? 'Kategorie bearbeiten' : 'Kategorie anlegen'}</DialogTitle>
-        <DialogContent><Stack spacing={2} mt={1}>
-          {!kategorieId && <TextField select label="Bereich" value={kategorieBereich} onChange={(e) => setKategorieBereich(e.target.value)} fullWidth>
+        <DialogContent><Stack spacing={2} sx={{ mt: 1 }}>
+          {!kategorieId && <TextField select label="Bereich" value={kategorieBereich} onChange={(e) => { setKategorieBereich(e.target.value); setKategorieParentId('') }} fullWidth>
             <MenuItem value="arbeit">Arbeit</MenuItem>
             <MenuItem value="privat">Privat</MenuItem>
           </TextField>}
           {kategorieId && <Chip icon={kategorieBereich === 'privat' ? <HomeOutlinedIcon /> : <WorkIcon />} label={`Fest zugeordnet: ${kategorieBereich === 'privat' ? 'Privat' : 'Arbeit'}`} color="primary" variant="outlined" sx={{ alignSelf: 'flex-start' }} />}
           <TextField label="Kategoriename" value={kategorieName} onChange={(e) => setKategorieName(e.target.value)} fullWidth autoFocus />
+          <TextField select label="Übergeordnetes Thema" fullWidth value={kategorieParentId} disabled={kategorien.find((item) => item.id === kategorieId)?.system === true} onChange={(event) => setKategorieParentId(event.target.value)}>
+            <MenuItem value="">Keines – eigenständiges Oberthema</MenuItem>
+            {kategorien.filter((item) => (item.bereich || 'arbeit') === kategorieBereich && !item.parentId && item.id !== kategorieId).map((item) => <MenuItem key={item.id} value={item.id}>{item.name}</MenuItem>)}
+          </TextField>
+          {fehler && <Alert severity="error">{fehler}</Alert>}
           <Alert severity="info">Die Kategorie wird ausschließlich im gewählten Bereich angezeigt und kann später nicht in den anderen Bereich verschoben werden.</Alert>
         </Stack></DialogContent>
         <DialogActions><Button onClick={() => setKategorieDialog(false)}>Abbrechen</Button><Button variant="contained" onClick={kategorieSpeichern} disabled={speichert || !kategorieName.trim()}>Speichern</Button></DialogActions>
@@ -2498,7 +2200,7 @@ export default function Aufgaben() {
 
       <Dialog open={loeschKategorie !== null} onClose={() => setLoeschKategorie(null)} fullWidth maxWidth="sm">
         <DialogTitle>Kategorie sicher löschen</DialogTitle>
-        <DialogContent><Alert severity="warning" sx={{ mb: 2 }}>Diese Aktion kann nicht rückgängig gemacht werden.</Alert><Typography>Die Kategorie <strong>{loeschKategorie?.name}</strong> enthält {anzahlBetroffen} Aufgabe{anzahlBetroffen === 1 ? '' : 'n'}.</Typography>{anzahlBetroffen > 0 && <FormControlLabel sx={{ mt: 1 }} control={<Checkbox checked={verschiebeAufgaben} onChange={(e) => setVerschiebeAufgaben(e.target.checked)} />} label={`Aufgaben nach „${standardKategorie?.name || STANDARD_KATEGORIE}“ verschieben`} />}{anzahlBetroffen > 0 && !verschiebeAufgaben && <Alert severity="error" sx={{ mt: 1 }}>Auch alle enthaltenen Aufgaben werden endgültig gelöscht.</Alert>}<Typography mt={2} mb={1}>Zur Bestätigung den Kategorienamen exakt eingeben:</Typography><TextField value={loeschBestaetigung} onChange={(e) => setLoeschBestaetigung(e.target.value)} placeholder={loeschKategorie?.name || ''} fullWidth autoFocus /></DialogContent>
+        <DialogContent><Alert severity="warning" sx={{ mb: 2 }}>Diese Aktion kann nicht rückgängig gemacht werden. Unterkategorien bleiben als eigenständige Oberthemen erhalten.</Alert><Typography>Die Kategorie <strong>{loeschKategorie?.name}</strong> enthält {anzahlBetroffen} Aufgabe{anzahlBetroffen === 1 ? '' : 'n'}.</Typography>{anzahlBetroffen > 0 && <FormControlLabel sx={{ mt: 1 }} control={<Checkbox checked={verschiebeAufgaben} onChange={(e) => setVerschiebeAufgaben(e.target.checked)} />} label={`Aufgaben nach „${standardKategorie?.name || STANDARD_KATEGORIE}“ verschieben`} />}{anzahlBetroffen > 0 && !verschiebeAufgaben && <Alert severity="error" sx={{ mt: 1 }}>Auch alle enthaltenen Aufgaben werden endgültig gelöscht.</Alert>}<Typography sx={{ mt: 2, mb: 1 }}>Zur Bestätigung den Kategorienamen exakt eingeben:</Typography><TextField value={loeschBestaetigung} onChange={(e) => setLoeschBestaetigung(e.target.value)} placeholder={loeschKategorie?.name || ''} fullWidth autoFocus /></DialogContent>
         <DialogActions><Button onClick={() => setLoeschKategorie(null)}>Abbrechen</Button><Button color="error" variant="contained" onClick={kategorieSicherLoeschen} disabled={speichert || loeschBestaetigung !== loeschKategorie?.name}>Endgültig löschen</Button></DialogActions>
       </Dialog>
     </Stack>
